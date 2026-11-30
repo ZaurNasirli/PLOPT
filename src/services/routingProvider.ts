@@ -5,6 +5,7 @@
 import { getActiveBarriers, getBarrierHash, anyBarrierTouchesPath } from './barriers/barrierStore';
 import { valhallaRoute } from './barriers/valhallaClient';
 import { roadCache, coordKey } from './cloud/roadCache';
+import { osrmDetourRoute } from './barriers/osrmDetour';
 
 const calculateDistance = (lat1: number, lon1: number, lat2: number, lon2: number): number => {
   const R = 6371;
@@ -448,9 +449,24 @@ class RoutingProviderService {
         summary: `${detour.distanceKm} км в объезд барьеров (~${durationMinutes} мин)`
       };
     } else {
-      result = base.isRealRoad && !anyBarrierTouchesPath(barriers, base.geometry)
-        ? base
-        : { ...base, barrierStatus: 'blocked' };
+      // Valhalla unavailable: rebuild the legs that cross a barrier with OSRM (alternatives / via points)
+      const osrm = await osrmDetourRoute(points, barriers);
+      if (osrm && osrm.coordinates.length >= 2) {
+        result = {
+          geometry: osrm.coordinates,
+          distanceKm: osrm.distanceKm,
+          durationMinutes: osrm.durationMinutes,
+          isRealRoad: true,
+          isFallback: false,
+          providerUsed: 'osrm',
+          barrierStatus: osrm.blockedLegs > 0 ? 'blocked' : 'detour',
+          summary: `${osrm.distanceKm} км в объезд барьеров (~${osrm.durationMinutes} мин)`
+        };
+      } else {
+        result = base.isRealRoad && !anyBarrierTouchesPath(barriers, base.geometry)
+          ? base
+          : { ...base, barrierStatus: 'blocked' };
+      }
     }
 
     this.barrierNavCache.set(key, result);

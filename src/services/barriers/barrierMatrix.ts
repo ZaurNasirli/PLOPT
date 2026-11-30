@@ -13,6 +13,7 @@ import { RoadBarrier } from '../../types';
 import { getBarrierHash, barrierProbePoints } from './barrierStore';
 import { LatLng, haversineMeters } from './geometry';
 import { valhallaMatrix, ValhallaMatrixCell, MAX_MATRIX_PAIRS } from './valhallaClient';
+import { osrmDetourLeg, osrmRoutes } from './osrmDetour';
 
 const OSRM_TABLE_ENDPOINTS = [
   'https://router.project-osrm.org/table/v1/driving/',
@@ -25,6 +26,10 @@ const MAX_VALHALLA_REQUESTS = 80;
 /** Penalty for a pair that cannot be driven at all once barriers are applied */
 const UNREACHABLE_PENALTY_MIN = 240;
 const UNREACHABLE_PENALTY_KM = 50;
+/** Pairs measured with OSRM detours per matrix when Valhalla is unavailable (protects the free server) */
+const MAX_OSRM_DETOUR_PAIRS = 30;
+/** Detour assumed for a pair through a barrier that could not be measured at all */
+const DEFAULT_DETOUR_FACTOR = 1.3;
 
 export interface BarrierMatrixInfo {
   barriersCount: number;
@@ -39,6 +44,10 @@ export interface BarrierMatrixInfo {
   partial: boolean;
   /** probe times came from a straight-line estimate because OSRM was unavailable */
   usedEstimate: boolean;
+  /** pairs corrected with a barrier-free OSRM path (Valhalla unavailable) */
+  osrmPairs?: number;
+  /** pairs that got an estimated detour (no road measurement possible) */
+  estimatedPairs?: number;
 }
 
 // Barrier-independent Valhalla values per pair, plus barrier-specific ones (keyed by barrier hash)
@@ -220,6 +229,8 @@ export async function applyBarriersToMatrix(
   await Promise.all([runBlocks(needBarrier, true), runBlocks(needBase, false)]);
 
   // 3. Correct the affected cells
+  const factors: { t: number; d: number }[] = [];
+  const done = new Set<number>();
   for (const [i, j] of affected) {
     const key = pairKey(points[i], points[j]);
     const bKey = `${hash}|${key}`;
@@ -232,11 +243,12 @@ export async function applyBarriersToMatrix(
       dur[i][j] += UNREACHABLE_PENALTY_MIN;
       dist[i][j] += UNREACHABLE_PENALTY_KM;
       info.unreachablePairs++;
+      done.add(i * n + j);
       continue;
     }
     if (without && without.seconds > 0) {
       const timeFactor = withB.seconds / without.seconds;
-      if (timeFactor <= 1.005) continue; // barrier is not on the fastest path after all
+      if (timeFactor <= 1.005) { done.add(i * n + j); continue; } // barrier is not on the fastest path after all
       const distFactor = without.distanceKm > 0 ? withB.distanceKm / without.distanceKm : 1;
       // A closed road never makes a trip cheaper for the optimizer
       dur[i][j] = Math.round(dur[i][j] * timeFactor * 10) / 10;
@@ -248,7 +260,52 @@ export async function applyBarriersToMatrix(
       continue;
     }
     info.correctedPairs++;
+    factors.push({ t: dur[i][j] / Math.max(1e-6, durations[i][j]), d: dist[i][j] / Math.max(1e-6, distances[i][j]) });
+    done.add(i * n + j);
+  }
+
+  // 4. Valhalla unavailable or out of budget: real barrier-free paths from OSRM for the shortest pairs
+  //    (those are the legs routes actually use), an estimated detour for the rest
+  const left = affected.filter(([i, j]) => !done.has(i * n + j));
+  if (left.length) {
+    left.sort((x, y) => distances[x[0]][x[1]] - distances[y[0]][y[1]]);
+    let osrmPairs = 0, estimatedPairs = 0, osrmDown = false;
+    for (const [i, j] of left) {
+      if (!osrmDown && osrmPairs < MAX_OSRM_DETOUR_PAIRS) {
+        const p = await osrmDetourLeg(points[i], points[j], barriers);
+        if (p) {
+          dur[i][j] = Math.max(durations[i][j], Math.round(p.durationMinutes * 10) / 10);
+          dist[i][j] = Math.max(distances[i][j], Math.round(p.distanceKm * 10) / 10);
+          factors.push({ t: dur[i][j] / Math.max(1e-6, durations[i][j]), d: dist[i][j] / Math.max(1e-6, distances[i][j]) });
+          osrmPairs++;
+          continue;
+        }
+        osrmDown = (await osrmReachable()) === false;
+      }
+      left[estimatedPairs++] = [i, j];
+    }
+    // the rest: the typical detour of the measured pairs, or a cautious default
+    const median = (xs: number[]) => { const a = [...xs].sort((p, q) => p - q); return a.length ? a[Math.floor(a.length / 2)] : NaN; };
+    const tf = factors.length ? Math.max(1, median(factors.map(f => f.t))) : DEFAULT_DETOUR_FACTOR;
+    const df = factors.length ? Math.max(1, median(factors.map(f => f.d))) : DEFAULT_DETOUR_FACTOR;
+    for (let k = 0; k < estimatedPairs; k++) {
+      const [i, j] = left[k];
+      dur[i][j] = Math.round(durations[i][j] * tf * 10) / 10;
+      dist[i][j] = Math.round(distances[i][j] * df * 10) / 10;
+    }
+    info.osrmPairs = osrmPairs;
+    info.estimatedPairs = estimatedPairs;
+    info.correctedPairs += osrmPairs;
   }
 
   return { distances: dist, durations: dur, info };
+}
+
+/** One cheap request: is the public OSRM server reachable at all? */
+let reachable: boolean | null = null;
+async function osrmReachable(): Promise<boolean> {
+  if (reachable !== null) return reachable;
+  reachable = (await osrmRoutes([{ lat: 40.4093, lng: 49.8671 }, { lat: 40.41, lng: 49.87 }], false)) !== null;
+  setTimeout(() => { reachable = null; }, 60000);
+  return reachable;
 }

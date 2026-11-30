@@ -1,6 +1,6 @@
 import { Order } from '../../types';
 import type { RoutingLimits } from '../routingService';
-import { LOAD_TOLERANCE_RATIO, findBestTruck } from './ConstraintValidator';
+import { loadToleranceRatio, findBestTruck } from './ConstraintValidator';
 import { peakLoad } from '../loadProfile';
 
 /**
@@ -28,7 +28,8 @@ export function hasFleetLimits(limits: RoutingLimits): boolean {
 
 function fits(orders: Order[], truck: NonNullable<RoutingLimits['truckTypes']>[number], limits: RoutingLimits): boolean {
   const { w: weight, v: volume } = peakLoad(orders);
-  if (weight > truck.maxWeight * LOAD_TOLERANCE_RATIO || volume > truck.maxVolume * LOAD_TOLERANCE_RATIO) return false;
+  const tol = loadToleranceRatio(limits);
+  if (weight > truck.maxWeight * tol || volume > truck.maxVolume * tol) return false;
   return orders.every(o => {
     if (!o.allowedTruckType) return true;
     const norm = o.allowedTruckType.trim().toLowerCase();

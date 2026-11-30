@@ -182,7 +182,9 @@ export const runSmartLogistics = async (
         log: `Барьеры (${b.barriersCount}): объезд учтён для ${b.correctedPairs} пар точек` +
           (b.unreachablePairs ? `, недоступно без проезда через барьер: ${b.unreachablePairs}` : '') +
           (b.partial ? ' — учтены частично (сервер Valhalla недоступен или лимит запросов)' : '') +
-          (b.usedEstimate ? ' — проверка по прямой (OSRM недоступен)' : '')
+          (b.usedEstimate ? ' — проверка по прямой (OSRM недоступен)' : '') +
+          (b.osrmPairs ? `; объезд через OSRM: ${b.osrmPairs} пар` : '') +
+          (b.estimatedPairs ? `; оценка объезда без сервера: ${b.estimatedPairs} пар` : '')
       });
     }
 

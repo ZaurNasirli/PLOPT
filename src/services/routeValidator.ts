@@ -1,7 +1,7 @@
 import { Route, Order, TruckType, RoutingSource } from '../types';
 import { RoutingLimits } from './routingService';
 import { getRouteDistanceInfo } from './distanceHelper';
-import { getEffectiveCapacityLimit, LOAD_TOLERANCE_RATIO } from './optimizer/ConstraintValidator';
+import { getEffectiveCapacityLimit, loadToleranceRatio } from './optimizer/ConstraintValidator';
 import { peakLoad } from './loadProfile';
 
 export type ValidationSeverity = 'ERROR' | 'WARNING' | 'INFO';
@@ -147,15 +147,15 @@ export function validateSingleRoute(
     issues.push({
       code: 'WEIGHT_OVERLOAD',
       severity: 'ERROR',
-      message: `Перегруз по весу на ${overload} кг (сверх допуска 3%)`,
+      message: `Перегруз по весу на ${overload} кг (сверх допуска ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
       detail: `Факт: ${Math.round(totalWeight)} кг, Лимит: ${Math.round(maxWeight)} кг ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`
     });
   } else if (maxWeight > 0 && totalWeight > maxWeight) {
-    // Within 3% tolerance: warning, NOT error
+    // Within the allowed overload: warning, NOT error
     issues.push({
       code: 'WEIGHT_TOLERANCE_WARNING',
       severity: 'WARNING',
-      message: `Загрузка по весу ${Math.round((totalWeight / maxWeight) * 100)}% (в пределах допустимого отклонения 3%)`,
+      message: `Загрузка по весу ${Math.round((totalWeight / maxWeight) * 100)}% (в пределах допустимого перегруза ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
       detail: `Факт: ${Math.round(totalWeight)} кг, Базовый лимит: ${Math.round(maxWeight)} кг`
     });
   }
@@ -168,15 +168,15 @@ export function validateSingleRoute(
     issues.push({
       code: 'VOLUME_OVERLOAD',
       severity: 'ERROR',
-      message: `Перегруз по объему на ${overload} м³ (сверх допуска 3%)`,
+      message: `Перегруз по объему на ${overload} м³ (сверх допуска ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
       detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Лимит: ${Math.round(maxVolume * 10) / 10} м³ ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`
     });
   } else if (maxVolume > 0 && totalVolume > maxVolume) {
-    // Within 3% tolerance: warning, NOT error
+    // Within the allowed overload: warning, NOT error
     issues.push({
       code: 'VOLUME_TOLERANCE_WARNING',
       severity: 'WARNING',
-      message: `Загрузка по объему ${Math.round((totalVolume / maxVolume) * 100)}% (в пределах допустимого отклонения 3%)`,
+      message: `Загрузка по объему ${Math.round((totalVolume / maxVolume) * 100)}% (в пределах допустимого перегруза ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
       detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Базовый лимит: ${Math.round(maxVolume * 10) / 10} м³`
     });
   }

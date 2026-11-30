@@ -221,6 +221,42 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                       />
                     </div>
                   </div>
+                  {/* Allowed overload and splitting of orders bigger than a truck */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 mt-3.5">
+                    <div className="space-y-1.5 p-2.5 rounded-xl border bg-muted/10">
+                      <label htmlFor="router-load-tolerance" className="text-[11px] font-medium text-muted-foreground">{t('overloadToleranceLabel')}</label>
+                      <div className="flex items-center gap-2">
+                        <Input
+                          id="router-load-tolerance"
+                          type="number"
+                          min={0}
+                          max={50}
+                          step={0.5}
+                          value={routingLimits.loadTolerancePercent ?? 3}
+                          onChange={(e) => {
+                            const v = e.target.value === '' ? undefined : Math.min(50, Math.max(0, Number(e.target.value)));
+                            setRoutingLimits({ ...routingLimits, loadTolerancePercent: v });
+                          }}
+                          className="h-8 w-24 text-xs font-semibold"
+                        />
+                        <span className="text-xs font-semibold text-muted-foreground">%</span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground leading-snug">{t('overloadToleranceHint')}</p>
+                    </div>
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none p-2.5 rounded-xl border bg-muted/10">
+                      <input
+                        id="router-split-oversized"
+                        type="checkbox"
+                        checked={routingLimits.splitOversizedOrders !== false}
+                        onChange={(e) => setRoutingLimits({ ...routingLimits, splitOversizedOrders: e.target.checked })}
+                        className="mt-0.5 rounded border-input text-primary focus:ring-primary h-4 w-4"
+                      />
+                      <div>
+                        <span className="text-[11px] font-semibold block text-foreground">{t('splitOversizedLabel')}</span>
+                        <span className="text-[10px] text-muted-foreground leading-snug">{t('splitOversizedHint')}</span>
+                      </div>
+                    </label>
+                  </div>
                 </div>
 
                 {/* Pricing & Optional Cost Model */}

@@ -929,5 +929,11 @@ export const az = {
   algoMainSisr: 'adətən ən yaxşı',
   algoMainHgs: '«Keyfiyyət» üçün',
   algoMainSmart: 'yoxlanılmış',
-  algoAiGroup: 'Süni intellekt'
+  algoAiGroup: 'Süni intellekt',
+  overloadToleranceLabel: 'Maşının icazəli artıq yükü',
+  overloadToleranceHint: 'Reys maşının tutumunu (çəki, həcm, sətir) neçə faiz aşa bilər. Bütün marşrutlaşdırıcılar və yoxlamalar nəzərə alır.',
+  splitOversizedLabel: 'Böyük sifarişləri hissələrə böl',
+  splitOversizedHint: 'Ən böyük uyğun maşından böyük sifariş marşrutlaşdırmadan əvvəl bölünür: 10 m³ maşınlarla 25 m³ → 10 + 10 + 5.',
+  splitPartBadge: 'hissə {i}/{n}',
+  splitDone: 'Böyük sifarişlər hissələrə bölündü: {orders} sifariş → {parts} hissə'
 };

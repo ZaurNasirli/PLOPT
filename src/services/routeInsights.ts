@@ -2,6 +2,7 @@ import { Order, Route } from '../types';
 import type { RoutingLimits } from './routingService';
 import { getRouteDistanceInfo, calculateRouteLegs } from './distanceHelper';
 import { peakLoad } from './loadProfile';
+import { loadToleranceRatio } from './optimizer/ConstraintValidator';
 
 export type RouteStatus = 'notruck' | 'blocked' | 'over' | 'low' | 'long' | 'ok';
 
@@ -37,7 +38,7 @@ export interface RouteInsight {
 
 /** Load below this share of the truck is reported as under-loaded */
 export const LOW_LOAD_PCT = 45;
-/** Same 3% tolerance the optimizer and the plan validator allow */
+/** Default overload threshold (3% allowed overload); the real one comes from the router settings */
 export const OVERLOAD_PCT = 103;
 
 export function buildRouteInsights(routes: Route[], allOrders: Order[], limits: RoutingLimits): RouteInsight[] {
@@ -95,7 +96,7 @@ export function buildRouteInsights(routes: Route[], allOrders: Order[], limits: 
     b.status =
       b.route.noTruck ? 'notruck'
       : b.route.barrierStatus === 'blocked' ? 'blocked'
-      : b.loadPct !== null && b.loadPct > OVERLOAD_PCT ? 'over'
+      : b.loadPct !== null && b.loadPct > Math.round(loadToleranceRatio(limits) * 100) ? 'over'
       : b.loadPct !== null && b.loadPct < LOW_LOAD_PCT ? 'low'
       : base.length >= 3 && b.km > longKm ? 'long'
       : 'ok';

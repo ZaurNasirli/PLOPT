@@ -248,7 +248,7 @@ export function fleetShortage(m: Model, routes: Route[]): number {
   if (!types.length) return 0;
   const biggest = types[types.length - 1];
   const left = types.map(t => t.count);
-  const tol = LOAD_TOLERANCE_RATIO;
+  const tol = m.tol;
   const list = routes.filter(r => r.jobs.length)
     .map(r => ({ r, d: Math.max(r.v / Math.max(0.1, biggest.maxV), r.w / Math.max(1, biggest.maxW)) }))
     .sort((a, b) => b.d - a.d);

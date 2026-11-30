@@ -929,5 +929,11 @@ export const tr = {
   algoMainSisr: 'genelde en iyi',
   algoMainHgs: '«Kalite» için',
   algoMainSmart: 'denenmiş',
-  algoAiGroup: 'Yapay zekâ'
+  algoAiGroup: 'Yapay zekâ',
+  overloadToleranceLabel: 'Aracın izin verilen fazla yükü',
+  overloadToleranceHint: 'Seferin araç kapasitesini (ağırlık, hacim, satır) yüzde kaç aşabileceği. Tüm rotalayıcılar ve kontroller dikkate alır.',
+  splitOversizedLabel: 'Büyük siparişleri parçalara böl',
+  splitOversizedHint: 'En büyük uygun araçtan büyük sipariş rotalamadan önce bölünür: 10 m³ araçlarla 25 m³ → 10 + 10 + 5.',
+  splitPartBadge: 'parça {i}/{n}',
+  splitDone: 'Büyük siparişler parçalara bölündü: {orders} sipariş → {parts} parça'
 };

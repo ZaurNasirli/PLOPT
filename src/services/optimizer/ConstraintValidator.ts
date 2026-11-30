@@ -9,8 +9,18 @@ export interface TimeWindowInterval {
 }
 
 /**
- * Standard tolerance of 3% for load limits.
+ * Allowed overload of a truck (weight, volume, lines) above its nominal capacity, in percent.
+ * Set by the dispatcher in the router settings (RoutingLimits.loadTolerancePercent); 3% by default.
  */
+export const DEFAULT_LOAD_TOLERANCE_PERCENT = 3;
+export function loadToleranceRatio(limits?: { loadTolerancePercent?: number } | null): number {
+  const p = Number(limits?.loadTolerancePercent);
+  const pct = Number.isFinite(p) && limits?.loadTolerancePercent !== undefined && limits?.loadTolerancePercent !== null
+    ? Math.min(50, Math.max(0, p))
+    : DEFAULT_LOAD_TOLERANCE_PERCENT;
+  return 1 + pct / 100;
+}
+/** Fixed 3% tolerance, kept only for counts (stores per route), which the overload setting does not cover */
 export const LOAD_TOLERANCE_RATIO = 1.03;
 export const LOAD_TOLERANCE = LOAD_TOLERANCE_RATIO;
 
@@ -67,7 +77,7 @@ export function getEffectiveCapacityLimit(
     }
   }
 
-  const mult = applyTolerance ? LOAD_TOLERANCE_RATIO : 1.0;
+  const mult = applyTolerance ? loadToleranceRatio(limits) : 1.0;
   return {
     baseMaxWeight: baseMaxW,
     baseMaxVolume: baseMaxV,
@@ -181,17 +191,18 @@ export function checkHardLimits(routeOrders: Order[], limits: RoutingLimits, opt
   }
 
   // Basic limits: weight, volume, satir, customers, regions
-  if (limits.maxWeight > 0 && weight > limits.maxWeight * LOAD_TOLERANCE_RATIO) return false;
-  if (limits.maxVolume > 0 && volume > limits.maxVolume * LOAD_TOLERANCE_RATIO) return false;
-  if (limits.maxSatir > 0 && satir > limits.maxSatir * LOAD_TOLERANCE_RATIO) return false;
+  const tol = loadToleranceRatio(limits);
+  if (limits.maxWeight > 0 && weight > limits.maxWeight * tol) return false;
+  if (limits.maxVolume > 0 && volume > limits.maxVolume * tol) return false;
+  if (limits.maxSatir > 0 && satir > limits.maxSatir * tol) return false;
   if (limits.maxCustomers > 0 && customers > limits.maxCustomers * LOAD_TOLERANCE_RATIO) return false;
   if (limits.maxRegions > 0 && regions > limits.maxRegions) return false;
 
   // Truck type limits
   if (limits.truckTypes && limits.truckTypes.length > 0) {
     const possibleTrucks = limits.truckTypes.filter(truck => {
-      if (weight > truck.maxWeight * LOAD_TOLERANCE_RATIO) return false;
-      if (volume > truck.maxVolume * LOAD_TOLERANCE_RATIO) return false;
+      if (weight > truck.maxWeight * tol) return false;
+      if (volume > truck.maxVolume * tol) return false;
       return routeOrders.every(order => {
         if (!order.allowedTruckType) return true;
         const allowedTruck = findAllowedTruck(order.allowedTruckType, limits.truckTypes!);
@@ -216,8 +227,8 @@ export function findBestTruck(routeOrders: Order[], limits: RoutingLimits): stri
   const { w: weight, v: volume } = peakLoad(routeOrders);
 
   const possibleTrucks = limits.truckTypes.filter(truck => {
-    if (weight > truck.maxWeight * LOAD_TOLERANCE_RATIO) return false;
-    if (volume > truck.maxVolume * LOAD_TOLERANCE_RATIO) return false;
+    if (weight > truck.maxWeight * loadToleranceRatio(limits)) return false;
+    if (volume > truck.maxVolume * loadToleranceRatio(limits)) return false;
     return routeOrders.every(order => {
       if (!order.allowedTruckType) return true;
       const allowedTruck = findAllowedTruck(order.allowedTruckType, limits.truckTypes!);

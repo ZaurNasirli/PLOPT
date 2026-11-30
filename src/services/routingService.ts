@@ -3,6 +3,7 @@ import { WAREHOUSE_LOCATION } from '../mockData';
 import { routingProvider } from './routingProvider';
 import { distanceMatrixManager } from './distanceMatrixManager';
 import { calculateDistance } from './geo';
+import { loadToleranceRatio } from './optimizer/ConstraintValidator';
 
 export { routingProvider } from './routingProvider';
 export { distanceMatrixManager } from './distanceMatrixManager';
@@ -23,6 +24,10 @@ export interface RoutingLimits {
   maxSatir: number;
   maxCustomers: number;
   maxRegions: number;
+  /** allowed overload of a truck above its capacity, % (weight, volume, lines); 3 when not set */
+  loadTolerancePercent?: number;
+  /** split an order bigger than the biggest allowed truck into parts (on by default) */
+  splitOversizedOrders?: boolean;
   truckTypes?: {
     id: string;
     name: string;
@@ -73,7 +78,7 @@ const checkLimits = (routeOrders: Order[], limits: RoutingLimits) => {
   const customers = new Set(delivering.map(o => o.customerName)).size;
   const regions = new Set(delivering.map(o => o.region)).size;
 
-  const tolerance = 1.03; // 3% tolerance
+  const tolerance = loadToleranceRatio(limits); // allowed overload (router settings)
 
   // Time slot combination restriction
   if (limits.allowCombineTimeSlots === false && routeOrders.length > 1) {
@@ -91,7 +96,7 @@ const checkLimits = (routeOrders: Order[], limits: RoutingLimits) => {
   if (limits.maxWeight > 0 && weight > limits.maxWeight * tolerance) return false;
   if (limits.maxVolume > 0 && volume > limits.maxVolume * tolerance) return false;
   if (limits.maxSatir > 0 && satir > limits.maxSatir * tolerance) return false;
-  if (limits.maxCustomers > 0 && customers > limits.maxCustomers * tolerance) return false;
+  if (limits.maxCustomers > 0 && customers > limits.maxCustomers * 1.03) return false;
   if (limits.maxRegions > 0 && regions > limits.maxRegions) return false;
 
   // Truck type limits
@@ -123,7 +128,7 @@ const findBestTruck = (routeOrders: Order[], limits: RoutingLimits) => {
 
   const weight = routeOrders.reduce((sum, o) => sum + o.weight, 0);
   const volume = routeOrders.reduce((sum, o) => sum + o.volume, 0);
-  const tolerance = 1.03;
+  const tolerance = loadToleranceRatio(limits);
 
   const possibleTrucks = limits.truckTypes.filter(truck => {
     if (weight > truck.maxWeight * tolerance) return false;

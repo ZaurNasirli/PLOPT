@@ -26,3 +26,17 @@ export const TransferBadge: React.FC<{ order: Pick<Order, 'stopType' | 'transfer
     </span>
   );
 };
+
+/** Marks a part of an order that was bigger than a truck: «part 2/3» */
+export const SplitBadge: React.FC<{ order: Pick<Order, 'splitPart' | 'splitTotal'>; compact?: boolean; className?: string }> = ({ order, compact, className }) => {
+  const { t } = useTranslation();
+  if (!order.splitPart || !order.splitTotal) return null;
+  return (
+    <span
+      title={t('splitOversizedHint')}
+      className={cn('inline-flex items-center rounded px-1.5 py-0.5 font-bold shrink-0 bg-amber-500/15 text-amber-700 dark:text-amber-300', compact ? 'text-[8px]' : 'text-[10px]', className)}
+    >
+      {t('splitPartBadge', { i: order.splitPart, n: order.splitTotal })}
+    </span>
+  );
+};

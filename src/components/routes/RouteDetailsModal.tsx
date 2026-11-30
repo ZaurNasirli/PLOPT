@@ -30,7 +30,7 @@ import { getRouteDistanceInfo, formatDurationMinutes, calculateRouteLegs } from 
 import { validateSingleRoute } from '../../services/routeValidator';
 import { getCorridorSectorName } from '../../services/optimizer';
 import { useTranslation } from '../../i18n/I18nContext';
-import { TransferBadge } from '../orders/TransferBadge';
+import { SplitBadge, TransferBadge } from '../orders/TransferBadge';
 import { peakLoad } from '../../services/loadProfile';
 
 interface RouteDetailsModalProps {
@@ -698,9 +698,10 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                         <div className="text-[11px] text-muted-foreground">
                           {t('navOrders')}: {store.orders.length} ({store.orders.map(o => o.orderNumber).join(', ')})
                         </div>
-                        {store.orders.some(o => o.stopType) && (
+                        {store.orders.some(o => o.stopType || o.splitPart) && (
                           <div className="flex flex-wrap gap-1">
                             {store.orders.filter(o => o.stopType).map(o => <TransferBadge key={`tb-${o.id}`} order={o} />)}
+                            {store.orders.filter(o => o.splitPart).map(o => <SplitBadge key={`sb-${o.id}`} order={o} />)}
                           </div>
                         )}
                       </div>
@@ -801,6 +802,7 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                         <span className="font-bold">#{idx + 1} {o.orderNumber}</span>
                         <span className="font-semibold text-muted-foreground">{o.customerName}</span>
                         <TransferBadge order={o} />
+                        <SplitBadge order={o} />
                         {o.shippingDate && (
                           <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-bold">
                             📅 {o.shippingDate}

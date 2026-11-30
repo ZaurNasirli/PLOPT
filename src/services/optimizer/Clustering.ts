@@ -4,7 +4,7 @@ import { WAREHOUSE_LOCATION } from '../../mockData';
 import { calculateDistance } from '../geo';
 import { RoadMatrixLookup } from './RoadMatrix';
 import { getDepotAngle, getAngleDiff } from './ObjectiveFunction';
-import { LOAD_TOLERANCE } from './ConstraintValidator';
+import { loadToleranceRatio } from './ConstraintValidator';
 
 export interface EnrichedOrderNode {
   orderIndex: number; // 1-based index in matrix
@@ -89,8 +89,9 @@ export function buildCapacityAwareClusters(
     const totalV = corridor.reduce((s, n) => s + n.order.volume, 0);
     const uniqueCustomersCount = new Set(corridor.map(n => n.order.customerName)).size;
 
-    const neededTrucksByWeight = Math.ceil(totalW / (maxW * LOAD_TOLERANCE));
-    const neededTrucksByVolume = Math.ceil(totalV / (maxV * LOAD_TOLERANCE));
+    const tol = loadToleranceRatio(limits);
+    const neededTrucksByWeight = Math.ceil(totalW / (maxW * tol));
+    const neededTrucksByVolume = Math.ceil(totalV / (maxV * tol));
     const maxStopsLimit = limits.maxCustomers > 0 ? limits.maxCustomers : 25;
     const neededTrucksByStops = Math.ceil(uniqueCustomersCount / maxStopsLimit);
     const neededTrucks = Math.max(1, neededTrucksByWeight, neededTrucksByVolume, neededTrucksByStops);
@@ -123,8 +124,8 @@ export function buildCapacityAwareClusters(
           : subCustomers.size + 1;
 
         const wouldExceedCapacity =
-          (currentSubV + node.order.volume > maxV * LOAD_TOLERANCE) ||
-          (currentSubW + node.order.weight > maxW * LOAD_TOLERANCE) ||
+          (currentSubV + node.order.volume > maxV * loadToleranceRatio(limits)) ||
+          (currentSubW + node.order.weight > maxW * loadToleranceRatio(limits)) ||
           (limits.maxCustomers > 0 && nextCustomerCount > limits.maxCustomers);
 
         const reachedTargetLoad =

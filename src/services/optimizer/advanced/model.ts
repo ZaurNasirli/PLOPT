@@ -13,7 +13,7 @@ import type { Order } from '../../../types';
 import type { RoutingLimits } from '../../routingService';
 import type { RoadMatrixLookup } from '../RoadMatrix';
 import { SmartVRPConfig, normaliseWeights } from '../types';
-import { LOAD_TOLERANCE_RATIO } from '../ConstraintValidator';
+import { loadToleranceRatio } from '../ConstraintValidator';
 import { hasFleetLimits } from '../FleetAssignment';
 
 const DEFAULT_COST_PER_ROUTE = 50;
@@ -84,6 +84,8 @@ export interface Model {
   PW: Float64Array;
   PV: Float64Array;
   hasPairs: boolean;
+  /** allowed overload above the nominal capacity (1.03 = 3%, router settings) */
+  tol: number;
 }
 
 export function compileModel(
@@ -268,6 +270,7 @@ export function compileModel(
     minCost: minScale,
     near, nodeOrder,
     partner, pick, tdrop, PW, PV, hasPairs,
+    tol: loadToleranceRatio(limits),
   };
 }
 
@@ -326,7 +329,7 @@ export function loadPoints(m: Model, jobs: ArrayLike<number>): LoadPoints {
 
 /** Load check of checkHardLimits: global limits, then at least one truck type allowed for the route */
 export function loadFits(m: Model, w: number, v: number, s: number, rank: number): boolean {
-  const tol = LOAD_TOLERANCE_RATIO;
+  const tol = m.tol;
   if (w > m.globalW * tol || v > m.globalV * tol || s > m.maxS * tol) return false;
   if (!m.trucks.length) return true;
   for (const t of m.trucks) if (t.rank <= rank && w <= t.maxW * tol && v <= t.maxV * tol) return true;

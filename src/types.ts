@@ -44,6 +44,10 @@ export interface Order {
   /** moved load, kept on the pickup stop for display */
   transferWeight?: number;
   transferVolume?: number;
+  /** a part of an order that was bigger than a truck: the original order id, part number (1-based) and number of parts */
+  splitFrom?: string;
+  splitPart?: number;
+  splitTotal?: number;
 }
 
 export interface Store {

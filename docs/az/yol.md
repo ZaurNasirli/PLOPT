@@ -62,6 +62,8 @@ Vacib məqamlar:
 
 1. **Marşrutlaşdırıcı** düyməsini (yuxarıda, ayarlar nişanı) basın.
 2. **Ümumi parametrlər** bölməsində limitləri yazın: maşının həcmi və çəkisi, reysdə mağaza və region sayı, reys və kilometr qiyməti, dayanma vaxtı.
+   - **Допустимый перегруз машины** (icazə verilən artıq yük) — reys maşının tutumunu neçə faiz keçə bilər (çəki, həcm, sətir). Standart 3 %. Bütün marşrutlaşdırıcılar və yoxlamalar bu rəqəmi istifadə edir; 0 yazsanız, heç bir artıq yükə icazə yoxdur.
+   - **Делить крупные заказы на части** (böyük sifarişləri hissələrə böl) — sifariş ən böyük uyğun maşından böyükdürsə, marşrutlaşdırmadan əvvəl hissələrə bölünür. Məsələn, 25 m³ sifariş, maşınlar 10 m³ → 10 + 10 + 5. Hissələr ayrı reyslərə düşə bilər, mağaza kartında «часть 1/3» kimi işarələnir, Excel ixracında «Часть заказа» sütunu var. Qalıq icazə verilən artıq yükə sığırsa (məsələn, 10 m³ maşına 10,2 m³), sifariş bölünmür.
 3. **Nəqliyyat tipləri** bölməsində maşın tiplərini və hər tipdən neçə maşın olduğunu yazın.
 4. **Alqoritmlər** bölməsində alqoritmi seçin. Yuxarıda ayrıca blokda üç **əsas marşrutlaşdırıcı** var: **SISR** (adətən ən yaxşı), **HGS** («Качество» rejimi üçün) və **SMART**. Onlar daşımaları və reys boyu yükü dəqiq hesablayır. Digər alqoritmlər aşağıdakı siyahıdadır. Rejim: «Быстрый» (sürətli), «Баланс» (balans), «Качество» (keyfiyyət).
 5. **Marşrutlaşdırmanı işə sal** düyməsini basın. Nəticə pəncərəsində yürüşü, qiyməti və maşın sayını əvvəlki planla müqayisə edin, sonra **Принять оптимизацию** (qəbul et) və ya **Вернуть как было** (geri qaytar) düyməsini basın.
@@ -82,7 +84,7 @@ Vacib məqamlar:
 
 ## 5. Xəritə alətləri
 
-- **Maneələr (bağlı yollar)** — nöqtə, küçə və ya zona kimi bağlı yol əlavə edin. Marşrutlaşdırıcı onu dolanır.
+- **Maneələr (bağlı yollar)** — nöqtə, küçə və ya zona kimi bağlı yol əlavə edin. Marşrutlaşdırıcı onu dolanır: SISR, HGS və SMART mağazaları reyslərə bölərkən dolama yolun məsafəsini nəzərə alır, reysin xətti və kilometri isə hər alqoritmdə dolama yolla hesablanır. Əsas xəritə serveri (Valhalla) işləmirsə, dolama yol OSRM serveri ilə tapılır; heç bir server əlçatan deyilsə, məsafə təxmini artırılır. Dolama yol tapılmayan reys «blocked» kimi işarələnir.
 - **Küçələr** — küçələri rənglə işarələyin və onların mağazalarını seçin.
 - **Analitika** — reyslərin yükü, yürüşü və regionları üzrə xülasə.
 

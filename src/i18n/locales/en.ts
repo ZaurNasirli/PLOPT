@@ -929,5 +929,11 @@ export const en = {
   algoMainSisr: 'usually best',
   algoMainHgs: 'for «Quality»',
   algoMainSmart: 'proven',
-  algoAiGroup: 'Artificial intelligence'
+  algoAiGroup: 'Artificial intelligence',
+  overloadToleranceLabel: 'Allowed truck overload',
+  overloadToleranceHint: 'By how many percent a route may exceed the truck capacity (weight, volume, lines). Used by every router and check.',
+  splitOversizedLabel: 'Split large orders into parts',
+  splitOversizedHint: 'An order bigger than the biggest fitting truck is split before routing: 25 m³ with 10 m³ trucks → 10 + 10 + 5.',
+  splitPartBadge: 'part {i}/{n}',
+  splitDone: 'Large orders split into parts: {orders} order(s) → {parts} parts'
 };

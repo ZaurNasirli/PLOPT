@@ -166,8 +166,8 @@ function fleetLowerBoundOk(m: Model, k: number): boolean {
   // what leaves the warehouse (goods of transfers come from stores)
   let w = 0, v = 0;
   for (let j = 0; j < m.J; j++) if (!m.tdrop[j]) { w += m.W[j]; v += m.V[j]; }
-  const maxW = Math.min(m.globalW, m.trucks.length ? Math.max(...m.trucks.map(t => t.maxW)) : Infinity) * 1.03;
-  const maxV = Math.min(m.globalV, m.trucks.length ? Math.max(...m.trucks.map(t => t.maxV)) : Infinity) * 1.03;
+  const maxW = Math.min(m.globalW, m.trucks.length ? Math.max(...m.trucks.map(t => t.maxW)) : Infinity) * m.tol;
+  const maxV = Math.min(m.globalV, m.trucks.length ? Math.max(...m.trucks.map(t => t.maxV)) : Infinity) * m.tol;
   return w <= k * maxW + 1e-9 && v <= k * maxV + 1e-9;
 }
 

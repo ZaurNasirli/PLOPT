@@ -39,6 +39,7 @@ import {
   optimizeRoute2Opt, optimizeRouteNearestNeighbor, optimizeRouteGreedy, getRouteTotalDistance, getDistanceMatrix
 } from './services/routingService';
 import { peakLoad } from './services/loadProfile';
+import { splitOversizedOrders } from './services/orderSplit';
 import { expandImportedTransfers, isPickup, normalizeTransferRoutes, withPartners, withoutOrphanPickups } from './services/transfers';
 
 /** every algorithm id handled in handleRunRouting (anything else falls back to SMART) */
@@ -1493,8 +1494,22 @@ export default function App() {
       return;
     }
 
+    // Orders bigger than the biggest fitting truck are split into parts (25 m³, trucks of 10 m³ → 10 + 10 + 5)
+    let baseOrders = prevOrders;
+    let splitNote = '';
+    const splitParts = new Map<string, Order[]>();
+    if (routingLimits.splitOversizedOrders !== false) {
+      const sp = splitOversizedOrders(availableOrders, routingLimits);
+      if (sp.splitCount > 0) {
+        availableOrders = sp.orders;
+        sp.parts.forEach((list, id) => splitParts.set(id, list));
+        baseOrders = prevOrders.flatMap(o => sp.parts.get(o.id) ?? [o]);
+        splitNote = t('splitDone', { orders: sp.splitCount, parts: sp.partCount });
+      }
+    }
+
     setIsRouting(true);
-    setRoutingProgress({ percent: 0, message: 'Подготовка данных...', logs: ['Запуск алгоритма: ' + algo] });
+    setRoutingProgress({ percent: 0, message: 'Подготовка данных...', logs: ['Запуск алгоритма: ' + algo, ...(splitNote ? [splitNote] : [])] });
     
     const onProgress = (update: ProgressUpdate) => {
       setRoutingProgress(prev => ({
@@ -1509,6 +1524,12 @@ export default function App() {
       const limits: RoutingLimits = {
         ...routingLimits
       };
+      // a store lock moves to the parts of a split order
+      if (splitParts.size && routingLimits.lockedStops) {
+        const locked = { ...routingLimits.lockedStops };
+        splitParts.forEach((list, id) => { if (locked[id]) list.forEach(p => { locked[p.id] = locked[id]; }); });
+        limits.lockedStops = locked;
+      }
 
       const start = Date.now();
       // SMART, SISR and HGS fold every pickup into its drop themselves; the other routers get the drops only,
@@ -1607,16 +1628,16 @@ export default function App() {
       const updatedPrev = prevRoutes
         .map(r => ({
           ...r,
-          orderIds: r.orderIds.filter(id => !newOrderIds.has(id))
+          orderIds: r.orderIds.filter(id => !newOrderIds.has(id) && !splitParts.has(id))
         }))
         .filter(r => r.orderIds.length > 0);
       // Trucks actually available (counts per type, one route per truck per day); existing routes keep theirs
-      const fleet = assignFleetToRoutes([...updatedPrev, ...resultRoutes], prevOrders, routingLimits, new Set(updatedPrev.map(r => r.id)));
+      const fleet = assignFleetToRoutes([...updatedPrev, ...resultRoutes], baseOrders, routingLimits, new Set(updatedPrev.map(r => r.id)));
       const finalRoutes = fleet.routes;
       const shortageText = Object.entries(fleet.shortage)
         .map(([id, c]) => `${routingLimits.truckTypes?.find(t => t.id === id)?.name || id} ×${c}`)
         .join(', ');
-      const finalOrders = prevOrders.map(o => {
+      const finalOrders = baseOrders.map(o => {
         const foundRoute = resultRoutes.find(r => r.orderIds.includes(o.id));
         return foundRoute ? { ...o, status: 'in-route' as const, routeId: foundRoute.id } : o;
       });
@@ -1637,9 +1658,9 @@ export default function App() {
       setOptimizationDiffEntry(historyEntry);
 
       onProgress({ percent: 100, message: `Маршрутизация завершена! Сформировано ${resultRoutes.length} маршрут(ов).` });
-      setSaveNotification(shortageText
+      setSaveNotification((shortageText
         ? `Создано ${resultRoutes.length} маршрут(ов). Не хватает машин: ${shortageText} — такие маршруты отмечены «Нет машины»`
-        : `Успешно создано ${resultRoutes.length} маршрут(ов)`);
+        : `Успешно создано ${resultRoutes.length} маршрут(ов)`) + (splitNote ? `. ${splitNote}` : ''));
       setTimeout(() => setIsRouting(false), 800);
 
       // Background geometry & road navigation calculation
@@ -2275,6 +2296,7 @@ export default function App() {
           'Тип остановки': o.stopType === 'pickup' ? 'Забор (перевозка)' : o.stopType === 'drop' ? 'Доставка (перевозка)' : 'Доставка со склада',
           'Перевозка: откуда / куда': o.stopType === 'pickup' ? `→ ${o.transferStoreName || o.transferStoreCode || ''}` : o.stopType === 'drop' ? `← ${o.transferStoreName || o.transferStoreCode || ''}` : '',
           'Груз перевозки (м³)': o.stopType === 'pickup' ? (o.transferVolume ?? 0) : '',
+          'Часть заказа': o.splitPart ? `${o.splitPart}/${o.splitTotal}` : '',
           'Район / Регион': o.region,
           'Вес (кг)': o.weight,
           'Объем (м³)': o.volume,
@@ -2321,6 +2343,7 @@ export default function App() {
         'Тип остановки': o.stopType === 'pickup' ? 'Забор (перевозка)' : o.stopType === 'drop' ? 'Доставка (перевозка)' : 'Доставка со склада',
         'Перевозка: откуда / куда': o.stopType === 'pickup' ? `→ ${o.transferStoreName || o.transferStoreCode || ''}` : o.stopType === 'drop' ? `← ${o.transferStoreName || o.transferStoreCode || ''}` : '',
         'Груз перевозки (м³)': o.stopType === 'pickup' ? (o.transferVolume ?? 0) : '',
+          'Часть заказа': o.splitPart ? `${o.splitPart}/${o.splitTotal}` : '',
         'Район / Регион': o.region,
         'Вес (кг)': o.weight,
         'Объем (м³)': o.volume,
