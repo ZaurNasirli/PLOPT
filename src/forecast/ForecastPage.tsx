@@ -26,14 +26,6 @@ import './forecast.css';
 type SortKey = 'forecast' | 'change' | 'code';
 const btn = 'h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[13px] font-semibold hover:bg-muted cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
-const Tile: React.FC<{ label: string; value: React.ReactNode; hint?: React.ReactNode; title?: string }> = ({ label, value, hint, title }) => (
-  <div className="rounded-xl border bg-card px-3.5 py-3 min-w-0" title={title}>
-    <div className="text-[12px] text-muted-foreground truncate">{label}</div>
-    <div className="text-[22px] font-bold leading-tight tabular-nums mt-0.5">{value}</div>
-    {hint && <div className="text-[11.5px] text-muted-foreground mt-0.5">{hint}</div>}
-  </div>
-);
-
 const Panel: React.FC<{ title: string; text?: React.ReactNode; right?: React.ReactNode; className?: string; children: React.ReactNode }> = ({ title, text, right, className, children }) => (
   <section className={cn('rounded-xl border bg-card p-3.5 min-w-0', className)}>
     <div className="flex items-start gap-2 mb-2">
@@ -44,6 +36,45 @@ const Panel: React.FC<{ title: string; text?: React.ReactNode; right?: React.Rea
       {right}
     </div>
     {children}
+  </section>
+);
+
+/** «Ночная смена»: the week's forecast as one big number with its likely range and a few plain conclusions */
+const ForecastHero: React.FC<{
+  title: string; value: string; unit: string;
+  low: string; high: string; position: number; rangeNote: string;
+  insights: string[];
+  stats: { label: string; value: string; title?: string }[];
+  className?: string;
+}> = ({ title, value, unit, low, high, position, rangeNote, insights, stats, className }) => (
+  <section className={cn('rounded-xl border bg-card p-5 min-w-0 flex flex-col', className)}>
+    <div className="text-[13px] text-muted-foreground">{title}</div>
+    <div className="flex items-baseline gap-2 mt-1">
+      <span className="text-[56px] leading-none font-semibold tracking-tight tabular-nums">{value}</span>
+      <span className="text-[18px] font-semibold text-muted-foreground">{unit}</span>
+    </div>
+    <div className="mt-5">
+      <div className="flex justify-between text-[11.5px] text-muted-foreground tabular-nums"><span>{low}</span><span>{high}</span></div>
+      <div className="relative h-1.5 rounded-full bg-secondary mt-1">
+        <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1 h-4 rounded-full bg-primary" style={{ left: `${Math.min(100, Math.max(0, position * 100))}%` }} aria-hidden="true" />
+      </div>
+      <p className="text-[12px] text-muted-foreground mt-2">{rangeNote}</p>
+    </div>
+    {insights.length > 0 && (
+      <ul className="mt-4 space-y-2 text-[13px]">
+        {insights.map(x => (
+          <li key={x} className="flex gap-2.5 items-start"><span className="mt-[7px] w-1.5 h-1.5 rounded-full bg-primary shrink-0" aria-hidden="true" />{x}</li>
+        ))}
+      </ul>
+    )}
+    <div className="grid grid-cols-2 gap-x-4 gap-y-3 mt-auto pt-5">
+      {stats.map(x => (
+        <div key={x.label} className="min-w-0" title={x.title}>
+          <div className="text-[20px] font-semibold tabular-nums leading-tight">{x.value}</div>
+          <div className="text-[12px] text-muted-foreground truncate">{x.label}</div>
+        </div>
+      ))}
+    </div>
   </section>
 );
 
@@ -160,6 +191,26 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
     }
     return ALL_WEEKDAYS.map((d, i) => ({ label: dayShort(d), even: even[i], rhythm: rhythm[i] })).filter(x => x.even > 0 || x.rhythm > 0);
   }, [analysis, measure, dayShort]);
+
+  /** a few plain conclusions for the hero: change vs the last full week, the busiest two days, new stores */
+  const heroInsights = useMemo(() => {
+    if (!analysis) return [] as string[];
+    const out: string[] = [];
+    const f = analysis.totals.forecast[measure];
+    const last = [...analysis.weeks].reverse().find(w => w.complete);
+    if (last && last.totals[measure] > 0) {
+      const d = (f - last.totals[measure]) / last.totals[measure] * 100;
+      out.push(Math.abs(d) < 0.05 ? t('fcHeroSame') : t(d > 0 ? 'fcHeroMore' : 'fcHeroLess', { pct: pct(Math.abs(d)) }));
+    }
+    const total = dayData.reduce((acc, x) => acc + x.rhythm, 0);
+    if (total > 0 && dayData.length >= 3) {
+      const top = [...dayData].sort((x, y) => y.rhythm - x.rhythm).slice(0, 2);
+      out.push(t('fcHeroTopDays', { days: top.map(x => x.label).join(' + '), pct: pct((top[0].rhythm + top[1].rhythm) / total * 100) }));
+    }
+    if (analysis.openings.total > 0) out.push(t('fcHeroNew', { n: analysis.openings.total }));
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [analysis, measure, dayData, t]);
 
   const counts = useMemo(() => {
     const c: Record<StoreStatus | 'all', number> = { all: 0, active: 0, new: 0, silent: 0, closed: 0 };
@@ -283,21 +334,33 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
               </span>
             </div>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-              <Tile label={`${t('fcForecastTotal')}, ${unit(measure)}`} value={fmt(measure, analysis.totals.forecast[measure])}
-                hint={t('fcRange', { low: fmt(measure, analysis.totals.low[measure]), high: fmt(measure, analysis.totals.high[measure]) })} />
-              <Tile label={t('fcOrdersNext')} value={int(analysis.ordersNext)} hint={t('fcOrdersHint')} />
-              <Tile label={t('fcStoresActive')} value={int(counts.active + counts.new + counts.silent)} hint={t('fcStoresHint', { n: counts.silent })} />
-              <Tile label={t('fcNewStores')} value={int(analysis.openings.total)}
-                hint={analysis.openings.expected === null ? t('fcNewUnknown') : t('fcNewExpected', { exp: num(analysis.openings.expected, 1), low: analysis.openings.low, high: analysis.openings.high })} />
-              <Tile label={t('fcClosedStores')} value={int(analysis.closures)} hint={t('fcClosedHint', { days: analysis.options.closedAfterDays })} />
-              <Tile label={t('fcAccuracy')} value={accuracy === null ? '—' : pct(accuracy)}
-                hint={accuracy === null ? t('fcAccuracyNA') : t('fcAccuracyHint', { method: t(`fcMethod_${method}`) })}
-                title={`${t('fcMethodsTitle')}:\n${METHODS.map(mm => `${t(`fcMethod_${mm}`)}: ${analysis.backtest[mm] === null ? '—' : pct(analysis.backtest[mm] as number)}`).join('\n')}`} />
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+              <ForecastHero
+                title={`${t('fcForecastTotal')} · ${dmy(analysis.targetWeek).slice(0, 5)} – ${dmy(addDays(analysis.targetWeek, 6)).slice(0, 5)}`}
+                value={fmt(measure, analysis.totals.forecast[measure])}
+                unit={unit(measure)}
+                low={fmt(measure, analysis.totals.low[measure])}
+                high={fmt(measure, analysis.totals.high[measure])}
+                position={(() => {
+                  const lo = analysis.totals.low[measure], hi = analysis.totals.high[measure];
+                  return hi > lo ? (analysis.totals.forecast[measure] - lo) / (hi - lo) : 0.5;
+                })()}
+                rangeNote={t('fcHeroRangeNote')}
+                insights={heroInsights}
+                stats={[
+                  { label: t('fcOrdersNext'), value: int(analysis.ordersNext), title: t('fcOrdersHint') },
+                  { label: t('fcAccuracy'), value: accuracy === null ? '—' : pct(accuracy), title: `${accuracy === null ? t('fcAccuracyNA') : t('fcAccuracyHint', { method: t(`fcMethod_${method}`) })}\n${t('fcMethodsTitle')}:\n${METHODS.map(mm => `${t(`fcMethod_${mm}`)}: ${analysis.backtest[mm] === null ? '—' : pct(analysis.backtest[mm] as number)}`).join('\n')}` },
+                  { label: t('fcStoresActive'), value: int(counts.active + counts.new + counts.silent), title: t('fcStoresHint', { n: counts.silent }) },
+                  { label: t('fcHeroOpenClose'), value: `+${int(analysis.openings.total)} / −${int(analysis.closures)}`, title: `${analysis.openings.expected === null ? t('fcNewUnknown') : t('fcNewExpected', { exp: num(analysis.openings.expected, 1), low: analysis.openings.low, high: analysis.openings.high })}\n${t('fcClosedHint', { days: analysis.options.closedAfterDays })}` },
+                ]}
+              />
+              <Panel title={`${t('fcByDayTitle')}, ${unit(measure)}`} text={t('fcByDayText')} className="xl:col-span-2">
+                <ByDayChart data={dayData} fmt={v => fmt(measure, v)} labels={{ even: t('fcEven'), rhythm: t('fcRhythm') }} height={380} />
+              </Panel>
             </div>
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-              <Panel title={`${t('fcWeeksTitle')}, ${unit(measure)}`} className="xl:col-span-2">
+              <Panel title={`${t('fcWeeksTitle')}, ${unit(measure)}`}>
                 <WeeksChart data={weekData} fmt={v => fmt(measure, v)} labels={{ fact: t('fcHistory'), forecast: t('fcForecast'), partial: t('fcPartialWeek') }} />
               </Panel>
               <Panel title={t('fcOpeningsTitle')} text={t('fcOpeningsText', { weeks: analysis.options.newAfterWeeks, days: analysis.options.closedAfterDays })}>
@@ -335,12 +398,6 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
                     );
                   })}
                 </div>
-              </Panel>
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-              <Panel title={`${t('fcByDayTitle')}, ${unit(measure)}`} text={t('fcByDayText')} className="xl:col-span-2">
-                <ByDayChart data={dayData} fmt={v => fmt(measure, v)} labels={{ even: t('fcEven'), rhythm: t('fcRhythm') }} />
               </Panel>
               <Panel title={t('fcRhythmTitle')} text={t('fcRhythmText', { dir: t(analysis.rhythm.direction === 'forward' ? 'fcDirForward' : 'fcDirBackward') })}>
                 <RhythmChart data={ALL_WEEKDAYS.map((d, i) => ({ label: dayShort(d), share: analysis.rhythm.chain[i] * 100 }))} fmt={v => pct(v)} />

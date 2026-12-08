@@ -2,8 +2,18 @@
 .fc-root {
   --fc-s1: #2a78d6;
   --fc-s2: #eb6834;
+  /* roles: history vs forecast (weeks chart), main vs alternative split (days chart) */
+  --fc-fact: var(--fc-s1);
+  --fc-forecast: var(--fc-s2);
+  --fc-main: var(--fc-s1);
+  --fc-alt: var(--fc-s2);
 }
+/* «Ночная смена»: the forecast and the main split are amber, everything for comparison is a quiet grey-blue */
 .dark .fc-root {
-  --fc-s1: #3987e5;
-  --fc-s2: #d95926;
+  --fc-s1: #F0A63A;
+  --fc-s2: #7F93AE;
+  --fc-fact: #7F93AE;
+  --fc-forecast: #F0A63A;
+  --fc-main: #F0A63A;
+  --fc-alt: #7F93AE;
 }

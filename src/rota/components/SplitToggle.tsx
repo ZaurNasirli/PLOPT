@@ -18,7 +18,7 @@ export const SplitToggle: React.FC<{ onToast?: (msg: string) => void }> = () => 
     : t.split.noRhythm;
   const seg = (active: boolean, disabled = false) => cn(
     'h-7 px-2.5 text-[12px] font-semibold border-r last:border-r-0 border-ink-200',
-    active ? 'bg-brand-600 text-white' : 'bg-ink-0 text-ink-700 hover:bg-ink-100',
+    active ? 'bg-brand-600 text-brand-ink' : 'bg-ink-0 text-ink-700 hover:bg-ink-100',
     disabled ? 'opacity-45 cursor-not-allowed hover:bg-ink-0' : 'cursor-pointer'
   );
   return (

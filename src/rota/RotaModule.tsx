@@ -258,7 +258,7 @@ const RotaModule: React.FC = () => {
               onClick={() => setTab(id)}
               className={cn(
                 'h-8.5 px-3 inline-flex items-center gap-1.5 rounded-lg text-[13px] font-semibold whitespace-nowrap cursor-pointer transition-colors',
-                tab === id ? 'bg-brand-600 text-white' : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900'
+                tab === id ? 'bg-brand-600 text-brand-ink' : 'text-ink-600 hover:bg-ink-100 hover:text-ink-900'
               )}
             >
               {TAB_ICONS[id]} {t.module.tabs[id]}

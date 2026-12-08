@@ -5,7 +5,7 @@ import {
 } from 'recharts';
 import { 
   Upload, Search, Plus, Trash2, Eye, EyeOff, Edit2, Download, 
-  Sun, Moon, Filter, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, X, MapPin, Package, Users, 
+  Sun, Moon, MoonStar, Waypoints, Map as MapIcon, Filter, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, X, MapPin, Package, Users, 
   Layers, Navigation, Info, Play, FileSpreadsheet, MousePointer2, BarChart2, Save, Truck, TrendingUp, AlertTriangle, Maximize2, Clock, Check, Wand2, ArrowRight,
   Settings, HelpCircle, LayoutDashboard, Calendar, CheckSquare, Square, Sliders, History, Activity, Sparkles, RefreshCw, RotateCcw,
   ShieldCheck, CheckCircle2, AlertOctagon, Tag, Store as StoreIcon, Building2, Smartphone, Construction,
@@ -26,6 +26,7 @@ import { buildRouteInsights } from './services/routeInsights';
 import { assignFleetToRoutes } from './services/optimizer/FleetAssignment';
 import { orderInsights, RouteListFilter, RouteListSort } from './components/routes/RouteViewParts';
 import { RouteFocusPanel } from './components/routes/RouteFocusPanel';
+import { RouteRibbon } from './components/routes/RouteRibbon';
 import { RouteSummaryTable } from './components/routes/RouteSummaryTable';
 import { AlgorithmSelector } from './components/AlgorithmSelector';
 import { BulkActionsMenu } from './components/BulkActionsMenu';
@@ -687,6 +688,13 @@ export default function App() {
   const [selectedRouteDetails, setSelectedRouteDetails] = useState<Route | null>(null);
   const [selectedRouteForOptimization, setSelectedRouteForOptimization] = useState<Route | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
+  /** night look of the map tiles (dark mode only); a per-browser preference */
+  const [nightMap, setNightMap] = useState<boolean>(() => {
+    try { return localStorage.getItem('map_night') !== '0'; } catch { return true; }
+  });
+  useEffect(() => {
+    try { localStorage.setItem('map_night', nightMap ? '1' : '0'); } catch { /* storage unavailable */ }
+  }, [nightMap]);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
   
   // Panel states
@@ -3136,7 +3144,7 @@ export default function App() {
   useEffect(() => {
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizingLeft) {
-        const newWidth = Math.max(260, Math.min(650, e.clientX));
+        const newWidth = Math.max(260, Math.min(650, e.clientX - 16));
         setLeftWidth(newWidth);
       }
     };
@@ -3300,189 +3308,161 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-full h-[100dvh] w-full bg-background text-foreground overflow-hidden font-sans relative">
-      {/* Top Panel */}
-      <motion.header 
+      {/* Top bars «Ночная смена»: two floating panels. On the map page they float over the map. */}
+      <motion.header
+        initial={false}
         animate={{ height: isTopCollapsed ? 0 : 'auto', opacity: isTopCollapsed ? 0 : 1 }}
         className={cn(
-          "flex items-center justify-between px-3 sm:px-4 py-1.5 border-b bg-card z-[2000] min-h-[50px] relative gap-2 shrink-0",
-          isTopCollapsed && "min-h-0 py-0 border-none overflow-hidden"
+          "z-[2000] flex items-start justify-between gap-3 px-4 pointer-events-none shrink-0",
+          currentPage === 'routing' ? "absolute inset-x-0 top-0 pt-3" : "relative pt-3 pb-3",
+          isTopCollapsed && "overflow-hidden py-0 pt-0 pb-0"
         )}
       >
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <div className="flex items-center gap-1 sm:gap-1.5 mr-1 sm:mr-2">
-            <Button 
-              variant={currentPage === 'home' ? 'primary' : 'ghost'} 
-              size="sm" 
-              onClick={() => setCurrentPage('home')}
-              className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
-            >
-              <LayoutDashboard size={14} /> 
-              <span className="hidden sm:inline">{t('homePage')}</span>
-            </Button>
-            <Button 
-              variant={currentPage === 'routing' ? 'primary' : 'ghost'} 
-              size="sm" 
-              onClick={() => setCurrentPage('routing')}
-              className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
-            >
-              <Navigation size={14} /> 
-              <span>{t('pageRouting')}</span>
-            </Button>
-            <Button 
-              variant={currentPage === 'rota' ? 'primary' : 'ghost'} 
-              size="sm" 
-              onClick={() => setCurrentPage('rota')}
-              className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
-            >
-              <Users size={14} /> 
-              <span className="hidden md:inline">{t('pageRota')}</span>
-            </Button>
-            <Button 
-              variant={currentPage === 'forecast' ? 'primary' : 'ghost'} 
-              size="sm" 
-              onClick={() => setCurrentPage('forecast')}
-              className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
-            >
-              <TrendingUp size={14} /> 
-              <span className="hidden md:inline">{t('pageForecast')}</span>
-            </Button>
-            <Button 
-              variant={currentPage === 'stores' ? 'primary' : 'ghost'} 
-              size="sm" 
-              onClick={() => setCurrentPage('stores')}
-              className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
-            >
-              <MapPin size={14} /> 
-              <span className="hidden md:inline">{t('pageStores')}</span>
-            </Button>
-          </div>
-          {currentPage === 'routing' && (
-            <div className="flex items-center gap-1 sm:gap-1.5">
-              <Button 
-                variant="primary" 
-                size="icon" 
-                className="h-8 w-8 shadow-xs cursor-pointer"
-                onClick={() => setIsRouterModalOpen(true)}
-                title={t('btnRouter')}
+        {/* Left: logo (home), modules */}
+        <div className="night-float pointer-events-auto flex items-center gap-1 p-1.5 min-w-0 shrink-0">
+          <button
+            type="button"
+            onClick={() => setCurrentPage('home')}
+            title={t('homePage')}
+            aria-label={t('homePage')}
+            className={cn(
+              "w-8 h-8 rounded-[9px] grid place-items-center bg-primary text-primary-foreground font-bold text-[15px] mr-1 cursor-pointer transition-shadow",
+              currentPage === 'home' && "ring-2 ring-primary/40 ring-offset-2 ring-offset-card"
+            )}
+          >
+            P
+          </button>
+          <nav className="flex items-center gap-0.5" aria-label={t('homePage')}>
+            {([
+              ['routing', Navigation, t('pageRouting'), ''],
+              ['rota', Users, t('pageRota'), 'hidden md:inline'],
+              ['forecast', TrendingUp, t('pageForecast'), 'hidden md:inline'],
+              ['stores', MapPin, t('pageStores'), 'hidden md:inline'],
+            ] as const).map(([page, Icon, label, labelCls]) => (
+              <button
+                key={page}
+                type="button"
+                onClick={() => setCurrentPage(page)}
+                aria-current={currentPage === page ? 'page' : undefined}
+                title={label}
+                className={cn(
+                  "h-8 px-2.5 xl:px-3 rounded-[9px] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition-colors",
+                  currentPage === page
+                    ? "bg-[var(--night-amber-soft)] text-primary"
+                    : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                )}
               >
-                <Sliders size={15} /> 
-              </Button>
+                <Icon size={14} />
+                <span className={labelCls}>{label}</span>
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        {/* Right: module tools, save state, settings; the main action sits at the far right */}
+        <div className="night-float pointer-events-auto flex items-center gap-1 p-1.5 min-w-0">
+          {currentPage === 'routing' && (
+            <>
               <label className="cursor-pointer" title={t('btnImportExcel')}>
                 <Input type="file" className="hidden" onChange={handleImportExcel} accept=".xlsx, .xls" />
-                <Button variant="outline" size="icon" className="h-8 w-8 pointer-events-none shadow-xs hover:border-primary">
-                  <Upload size={15} /> 
+                <Button variant="ghost" size="icon" className="h-8 w-8 pointer-events-none">
+                  <Upload size={15} />
                 </Button>
               </label>
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleExportTemplate} title={t('btnExportTemplate')}>
                 <FileSpreadsheet size={15} />
               </Button>
-              <Button variant="outline" size="icon" className="h-8 w-8 shadow-xs hover:border-primary cursor-pointer" onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} id="btn-add-transfer">
+              <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer" onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} id="btn-add-transfer">
                 <ArrowLeftRight size={15} />
               </Button>
-              <Button 
-                variant="outline" 
-                size="sm" 
+              <Button
+                variant="ghost"
+                size="sm"
                 className={cn(
-                  "h-8 px-2 sm:px-2.5 text-xs font-semibold gap-1.5 cursor-pointer shadow-xs",
-                  routes.length === 0 ? "opacity-50 pointer-events-none text-muted-foreground" : "hover:border-emerald-500 hover:text-emerald-600 text-foreground border-emerald-500/30 bg-emerald-500/5"
-                )} 
-                onClick={handleExportData} 
+                  "h-8 px-2 text-xs font-semibold gap-1.5 cursor-pointer",
+                  routes.length === 0 && "opacity-50 pointer-events-none text-muted-foreground"
+                )}
+                onClick={handleExportData}
                 title="Экспорт сформированных маршрутов в Excel (.xlsx)"
                 disabled={routes.length === 0}
               >
-                <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
-                <span className="hidden xl:inline">Экспорт маршрутов (.xlsx)</span>
+                <Download size={15} />
+                <span className="hidden 2xl:inline">Экспорт маршрутов (.xlsx)</span>
               </Button>
-            </div>
+              <span className="w-px h-5 bg-border mx-1 shrink-0" aria-hidden="true" />
+            </>
           )}
-        </div>
 
-        <div className="flex items-center gap-2 xl:gap-3 shrink min-w-0 justify-end">
-          {/* Quick Undo & Autosave icon buttons */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleUndo}
-              className="h-8 w-8 cursor-pointer shadow-xs hover:border-primary"
-              title={t('btnUndo')}
-            >
-              <RotateCcw size={14} className="text-primary" />
-            </Button>
-
-            <div 
-              className="h-8 w-8 flex items-center justify-center rounded-lg border border-input bg-card/60 relative cursor-default shadow-xs"
-              title={isAutosaving ? t('saving') : (lastAutosaveTime ? t('autosavedAt', { time: lastAutosaveTime }) : t('autosave30s'))}
-            >
-              <Save size={15} className={cn("transition-colors", isAutosaving ? "text-amber-500 animate-pulse" : "text-emerald-500")} />
-              <span className={cn("absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ring-1 ring-card", isAutosaving ? "bg-amber-500 animate-ping" : "bg-emerald-500")} />
-            </div>
-
-            <CloudSyncButton cloud={cloud} details={cloudDetails} />
+          <Button variant="ghost" size="icon" onClick={handleUndo} className="h-8 w-8 cursor-pointer" title={t('btnUndo')}>
+            <RotateCcw size={14} />
+          </Button>
+          <div
+            className="h-8 w-8 flex items-center justify-center rounded-md relative cursor-default"
+            title={isAutosaving ? t('saving') : (lastAutosaveTime ? t('autosavedAt', { time: lastAutosaveTime }) : t('autosave30s'))}
+          >
+            <Save size={15} className={cn("transition-colors", isAutosaving ? "text-amber-500 animate-pulse" : "text-emerald-500")} />
+            <span className={cn("absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full ring-1 ring-card", isAutosaving ? "bg-amber-500 animate-ping" : "bg-emerald-500")} />
           </div>
+          <CloudSyncButton cloud={cloud} details={cloudDetails} />
 
-          <div className="flex items-center gap-2 sm:gap-3 xl:gap-4 shrink min-w-0">
-            <StatBlock label={t('statTotal')} data={stats.total} color="text-muted-foreground" rangeType={rangeType} />
-            <StatBlock label={t('statInRoute')} data={stats.inRoute} color="text-green-500" isRoute rangeType={rangeType} />
-            <StatBlock label={t('statNotInRoute')} data={stats.notInRoute} color="text-orange-500" rangeType={rangeType} />
-          </div>
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Switch to Android Mobile View (Icon button) */}
+          <span className="w-px h-5 bg-border mx-1 shrink-0" aria-hidden="true" />
+
+          <Button variant="ghost" size="icon" onClick={() => handleSetViewFormat('mobile')} className="h-8 w-8 cursor-pointer" title={t('viewFormatMobile')}>
+            <Smartphone size={15} />
+          </Button>
+          <LanguageSelector />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 gap-1.5 text-xs font-semibold cursor-pointer"
+            onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}
+            title="Təlimat (Azərbaycan dilində)"
+            id="btn-module-guide"
+          >
+            <BookOpen size={15} />
+            <span className="hidden xl:inline">Təlimat</span>
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setIsHelpOpen(true)} title={t('btnHelp')}>
+            <HelpCircle size={16} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => setIsDarkMode(!isDarkMode)}
+            title={isDarkMode ? t('btnLightMode') : t('btnDarkMode')}
+          >
+            {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+          </Button>
+
+          {currentPage === 'routing' && (
             <Button
-              variant="outline"
-              size="icon"
-              onClick={() => handleSetViewFormat('mobile')}
-              className="h-8 w-8 hover:border-primary shadow-xs cursor-pointer"
-              title={t('viewFormatMobile')}
-            >
-              <Smartphone size={15} className="text-primary" />
-            </Button>
-            <LanguageSelector />
-            <Button
-              variant="outline"
+              variant="primary"
               size="sm"
-              className="h-8 px-2 gap-1.5 text-xs font-semibold cursor-pointer"
-              onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}
-              title="Təlimat (Azərbaycan dilində)"
-              id="btn-module-guide"
+              className="h-8 px-3 gap-1.5 text-xs font-semibold ml-1 cursor-pointer"
+              onClick={() => setIsRouterModalOpen(true)}
+              title={t('btnRouter')}
             >
-              <BookOpen size={15} />
-              <span className="hidden lg:inline">Təlimat</span>
+              <Sliders size={14} />
+              <span className="hidden lg:inline">{t('btnRouter')}</span>
             </Button>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-8 w-8"
-              onClick={() => setIsHelpOpen(true)}
-              title={t('btnHelp')}
-            >
-              <HelpCircle size={17} />
-            </Button>
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-8 w-8"
-              onClick={() => setIsDarkMode(!isDarkMode)}
-              title={isDarkMode ? t('btnLightMode') : t('btnDarkMode')}
-            >
-              {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
-            </Button>
-          </div>
+          )}
         </div>
       </motion.header>
 
-      {/* Toggle Button Top */}
-      <Button
-        variant="outline"
-        size="icon"
+      {/* Show / hide the top bars */}
+      <button
+        type="button"
         className={cn(
-          "absolute left-1/2 -translate-x-1/2 z-[100] h-4 w-12 rounded-t-none border-t-0 shadow-sm transition-all bg-card hover:bg-accent",
-          isTopCollapsed ? "top-0" : "top-[50px]"
+          "absolute left-1/2 -translate-x-1/2 z-[2001] h-4 w-12 rounded-b-md border border-t-0 bg-card text-muted-foreground hover:text-foreground grid place-items-center shadow-sm cursor-pointer transition-all",
+          isTopCollapsed ? "top-0" : "top-[58px]"
         )}
         onClick={() => setIsTopCollapsed(!isTopCollapsed)}
+        title={isTopCollapsed ? t('rvExpand') : t('rvCollapse')}
+        aria-label={isTopCollapsed ? t('rvExpand') : t('rvCollapse')}
       >
         {isTopCollapsed ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
-      </Button>
+      </button>
 
       <div className="flex flex-1 overflow-hidden relative">
         {currentPage === 'home' && (
@@ -3513,13 +3493,14 @@ export default function App() {
             {/* Left Panel */}
         <aside 
           className={cn(
-            "border-r bg-card flex flex-col z-40 relative transition-all duration-300 ease-in-out",
-            isLeftCollapsed ? "w-0 border-none" : ""
+            "absolute left-4 bottom-4 flex flex-col z-40 transition-[width,top] duration-300 ease-in-out",
+            isTopCollapsed ? "top-4" : "top-[68px]",
+            isLeftCollapsed ? "w-0" : "night-float"
           )}
           style={{ width: isLeftCollapsed ? 0 : leftWidth }}
         >
           {!isLeftCollapsed && (
-            <div className="p-3 space-y-3 flex flex-col h-full w-full overflow-hidden">
+            <div className="p-3 space-y-3 flex flex-col h-full w-full overflow-hidden rounded-[14px]">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
                 <Input 
@@ -4225,7 +4206,7 @@ export default function App() {
           {/* Resize Handle Left */}
           {!isLeftCollapsed && (
             <div 
-              className="absolute top-0 right-0 w-1 h-full cursor-col-resize hover:bg-primary/30 z-50 transition-colors"
+              className="absolute top-3 bottom-3 -right-1 w-1.5 rounded-full cursor-col-resize hover:bg-primary/40 z-50 transition-colors"
               onMouseDown={() => setIsResizingLeft(true)}
             />
           )}
@@ -4235,8 +4216,8 @@ export default function App() {
             variant="outline"
             size="icon"
             className={cn(
-              "absolute top-1/2 -translate-y-1/2 z-[100] h-8 w-4 rounded-l-none border border-l-0 shadow-md transition-all",
-              isLeftCollapsed ? "left-0" : "right-[-16px]"
+              "absolute top-1/2 -translate-y-1/2 z-[100] h-10 w-4 rounded-l-none border border-l-0 bg-card shadow-md transition-all",
+              isLeftCollapsed ? "-left-4" : "right-[-17px]"
             )}
             onClick={() => setIsLeftCollapsed(!isLeftCollapsed)}
           >
@@ -4246,13 +4227,14 @@ export default function App() {
 
         {/* Central Map (isolated stacking: map layers and the route panel always stay below dialogs) */}
         <main 
-          className="flex-1 relative isolate"
+          className="absolute inset-0 isolate"
           onMouseEnter={() => {
             if (hoveredRouteId) setHoveredRouteId(null);
           }}
         >
           {focusedInsight && (
             <RouteFocusPanel
+              style={{ top: isTopCollapsed ? 16 : 68, bottom: orders.length > 0 ? 182 : 16 }}
               insight={focusedInsight}
               position={focusedPosition}
               total={routeListItems.length}
@@ -4267,6 +4249,61 @@ export default function App() {
               onDelete={() => handleDeleteRoute(focusedInsight.route.id)}
             />
           )}
+          {orders.length > 0 && (
+            <RouteRibbon
+              style={{ left: isLeftCollapsed ? 16 : leftWidth + 32 }}
+              items={routeListItems}
+              summary={{
+                routes: routeListItems.length,
+                km: routeListItems.reduce((sum, i) => sum + i.km, 0),
+                ordersInRoute: stats.inRoute.orders,
+                ordersTotal: stats.total.orders,
+                volume: stats.inRoute.volume,
+                unrouted: stats.notInRoute.orders,
+              }}
+              selectedRouteId={selectedRouteId}
+              hoveredRouteId={hoveredRouteId}
+              onSelect={(id) => { setHoveredRouteId(null); setSelectedRouteId(selectedRouteId === id ? null : id); }}
+              onHover={setHoveredRouteId}
+              onShowUnrouted={() => {
+                setSelectedStatuses(['not-in-route']);
+                setLeftPanelTab('stores');
+                setIsLeftCollapsed(false);
+              }}
+              onOpenTable={() => setShowRouteSummaryTable(true)}
+            />
+          )}
+
+          {/* Map controls: night tiles, all route lines */}
+          <div
+            className="absolute z-[950] night-float flex flex-col gap-0.5 p-1"
+            style={{ top: isTopCollapsed ? 16 : 68, right: focusedInsight ? 404 : 16 }}
+            onClick={e => e.stopPropagation()}
+          >
+            {isDarkMode && (
+              <button
+                type="button"
+                onClick={() => setNightMap(v => !v)}
+                aria-pressed={nightMap}
+                title={nightMap ? t('mapNightOff') : t('mapNightOn')}
+                aria-label={nightMap ? t('mapNightOff') : t('mapNightOn')}
+                className={cn("w-8 h-8 rounded-lg grid place-items-center cursor-pointer transition-colors", nightMap ? "bg-[var(--night-amber-soft)] text-primary" : "text-muted-foreground hover:text-foreground hover:bg-accent")}
+              >
+                {nightMap ? <MoonStar size={16} /> : <MapIcon size={16} />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAllRouteLines(v => !v)}
+              aria-pressed={showAllRouteLines}
+              title={showAllRouteLines ? t('mapRouteLinesOff') : t('mapRouteLinesOn')}
+              aria-label={showAllRouteLines ? t('mapRouteLinesOff') : t('mapRouteLinesOn')}
+              className={cn("w-8 h-8 rounded-lg grid place-items-center cursor-pointer transition-colors", showAllRouteLines ? "bg-[var(--night-amber-soft)] text-primary" : "text-muted-foreground hover:text-foreground hover:bg-accent")}
+            >
+              <Waypoints size={16} />
+            </button>
+          </div>
+
           {showRouteSummaryTable && (
             <RouteSummaryTable
               items={routeListItems}
@@ -4281,6 +4318,9 @@ export default function App() {
             />
           )}
           <MapView 
+            nightMap={nightMap}
+            nightTheme={isDarkMode}
+            bannerTop={isTopCollapsed ? 16 : 76}
             orders={filteredOrders} 
             routes={routes} 
             selectedOrderIds={selectedOrderIds}
@@ -4352,7 +4392,7 @@ export default function App() {
 
           {/* Background Task Indicator */}
           {isCalculatingGeometry && (
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000]">
+            <div className="absolute top-[76px] left-1/2 -translate-x-1/2 z-[1000]">
               <motion.div 
                 initial={{ y: -20, opacity: 0 }}
                 animate={{ y: 0, opacity: 1 }}
@@ -4477,7 +4517,7 @@ export default function App() {
             initial={{ opacity: 0, y: 50 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 50 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[100] bg-primary text-primary-foreground px-4 py-2 rounded-full shadow-lg text-xs font-bold flex items-center gap-2"
+            className="fixed bottom-[190px] left-1/2 -translate-x-1/2 z-[100] bg-primary text-primary-foreground px-4 py-2 rounded-full shadow-lg text-xs font-bold flex items-center gap-2"
           >
             <Check size={14} />
             {saveNotification}

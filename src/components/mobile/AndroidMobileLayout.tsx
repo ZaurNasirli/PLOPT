@@ -359,6 +359,8 @@ export const AndroidMobileLayout: React.FC<AndroidMobileLayoutProps> = ({
         {/* TAB 1: MAP VIEW */}
         <div className={cn("w-full h-full relative", activeTab === 'map' ? 'block' : 'hidden')}>
           <MapView
+            nightMap={isDarkMode}
+            nightTheme={isDarkMode}
             barriers={barriers}
             orders={filteredOrders}
             routes={routes}
