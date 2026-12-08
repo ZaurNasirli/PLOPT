@@ -1,10 +1,12 @@
-# Builds the site and publishes it to Firebase Hosting (https://plopt-38431.web.app).
-# Runs on every push to the branch below, or by hand: Actions -> Deploy to Firebase Hosting -> Run workflow.
+# Builds the site and publishes it to Firebase Hosting.
+# ccr-3ca37d41-tlg7gi -> the main site (https://plopt-38431.web.app).
+# design-caspian      -> a separate preview link («Каспий» design); the main site is not touched.
+# Runs on every push to these branches, or by hand: Actions -> Deploy to Firebase Hosting -> Run workflow.
 name: Deploy to Firebase Hosting
 
 on:
   push:
-    branches: [ccr-3ca37d41-tlg7gi]
+    branches: [ccr-3ca37d41-tlg7gi, design-caspian]
   workflow_dispatch:
 
 jobs:
@@ -26,9 +28,26 @@ jobs:
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_SHARED_WORKSPACE: ${{ secrets.VITE_SHARED_WORKSPACE }}
-      - uses: FirebaseExtended/action-hosting-deploy@v0
+      - name: Publish the main site
+        if: github.ref_name == 'ccr-3ca37d41-tlg7gi'
+        uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           projectId: plopt-38431
           channelId: live
+      - name: Publish a preview link (other branches)
+        if: github.ref_name != 'ccr-3ca37d41-tlg7gi'
+        id: preview
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: plopt-38431
+          channelId: caspian
+          expires: 30d
+      - name: Show the preview link
+        if: github.ref_name != 'ccr-3ca37d41-tlg7gi'
+        run: |
+          echo "Preview link - ${{ steps.preview.outputs.details_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preview link - ${{ steps.preview.outputs.details_url }}"

@@ -1,9 +1,16 @@
-/* Proqnoz chart colours: categorical slots 1 and 2 of the validated palette, stepped for each surface */
+/* Proqnoz chart colours by role: history vs forecast (weeks), main vs alternative split (days) */
 .fc-root {
-  --fc-s1: #2a78d6;
-  --fc-s2: #eb6834;
+  /* «Каспий»: history is a quiet grey, the forecast and the main split are teal, the alternative is an outline */
+  --fc-fact: #A9B4BB;
+  --fc-forecast: #0B6B75;
+  --fc-main: #0B6B75;
+  --fc-alt: #E9EEF0;
+  --fc-alt-stroke: #9AA5AE;
 }
 .dark .fc-root {
-  --fc-s1: #3987e5;
-  --fc-s2: #d95926;
+  --fc-fact: #5E6C76;
+  --fc-forecast: #3FB3BE;
+  --fc-main: #3FB3BE;
+  --fc-alt: #26323A;
+  --fc-alt-stroke: #7D8A93;
 }

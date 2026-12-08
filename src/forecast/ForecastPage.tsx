@@ -3,7 +3,7 @@
  * the real split of a week between the order days; the result can be sent to Ritm.
  */
 import React, { useMemo, useRef, useState } from 'react';
-import { ArrowRightLeft, Download, Search, Settings2, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ArrowRightLeft, Download, FileSpreadsheet, Search, Settings2, Sparkles, Trash2, Upload } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { useTranslation } from '../i18n/I18nContext';
 import { useRotaI18n } from '../rota/i18n';
@@ -31,6 +31,14 @@ const Tile: React.FC<{ label: string; value: React.ReactNode; hint?: React.React
     <div className="text-[12px] text-muted-foreground truncate">{label}</div>
     <div className="text-[22px] font-bold leading-tight tabular-nums mt-0.5">{value}</div>
     {hint && <div className="text-[11.5px] text-muted-foreground mt-0.5">{hint}</div>}
+  </div>
+);
+
+/** One supporting number of the summary line */
+const Fig: React.FC<{ value: React.ReactNode; label: string; title?: string }> = ({ value, label, title }) => (
+  <div className="min-w-0" title={title}>
+    <div className="text-[20px] font-bold leading-none tabular-nums">{value}</div>
+    <div className="text-[12px] text-muted-foreground mt-1.5 truncate max-w-[200px]">{label}</div>
   </div>
 );
 
@@ -201,24 +209,29 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
   // ------------------------------------------------------------------ render
   return (
     <div className="fc-root flex-1 min-w-0 flex flex-col overflow-hidden bg-background">
-      <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b bg-card">
-        <div className="mr-2 min-w-0">
-          <h1 className="text-[17px] font-bold leading-tight">{t('pageForecast')}</h1>
-          <div className="text-[12px] text-muted-foreground truncate max-w-[520px]">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 min-h-14 border-b bg-card">
+        <h1 className="text-[17px] font-bold leading-none mr-1">{t('pageForecast')}</h1>
+        <span className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border bg-background text-[12.5px] text-muted-foreground min-w-0 max-w-[460px]"
+          title={data && analysis ? t('fcFileInfo', { file: data.fileName, from: dmy(analysis.dataStart), to: dmy(analysis.dataEnd), rows: int(analysis.rowCount), stores: int(analysis.stores.length) }) : t('fcSubtitle')}>
+          <FileSpreadsheet size={14} className="shrink-0" />
+          <span className="truncate">
             {data && analysis
-              ? t('fcFileInfo', { file: data.fileName, from: dmy(analysis.dataStart), to: dmy(analysis.dataEnd), rows: int(analysis.rowCount), stores: int(analysis.stores.length) })
+              ? <><span className="text-foreground font-semibold">{data.fileName}</span>, {dmy(analysis.dataStart)} – {dmy(analysis.dataEnd)}</>
               : t('fcSubtitle')}
-          </div>
-        </div>
-        <span className="ml-auto" />
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className="h-9 px-3 inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-semibold cursor-pointer disabled:opacity-50"><Upload size={14} /> {t('fcLoad')}</button>
-        {!data && <button type="button" onClick={loadDemo} className={btn}><Sparkles size={14} /> {t('fcDemo')}</button>}
+          </span>
+        </span>
         {analysis && (
-          <>
-            <button type="button" onClick={() => setShowTransfer(true)} className={btn}><ArrowRightLeft size={14} /> {t('fcToRitm')}</button>
-            <button type="button" onClick={() => exportForecast(analysis, t, dayShort, t('fcXlsFile'))} className={btn}><Download size={14} /> {t('fcExport')}</button>
-          </>
+          <span className="inline-flex rounded-lg border overflow-hidden" role="group" aria-label={t('fcMeasure')}>
+            {MEASURES.filter(m => analysis.measures[m]).map(m => (
+              <button key={m} type="button" aria-pressed={measure === m} onClick={() => setMeasurePick(m)}
+                className={cn('h-8 px-2.5 text-[12.5px] font-semibold border-r last:border-r-0 cursor-pointer', measure === m ? 'bg-accent text-accent-foreground' : 'bg-card hover:bg-muted')}>{unit(m)}</button>
+            ))}
+          </span>
         )}
+        <span className="ml-auto" />
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} className={analysis ? btn : 'h-9 px-3 inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-semibold cursor-pointer disabled:opacity-50'}><Upload size={14} /> {t('fcLoad')}</button>
+        {!data && <button type="button" onClick={loadDemo} className={btn}><Sparkles size={14} /> {t('fcDemo')}</button>}
+        {analysis && <button type="button" onClick={() => exportForecast(analysis, t, dayShort, t('fcXlsFile'))} className={btn}><Download size={14} /> {t('fcExport')}</button>}
         <div className="relative">
           <button type="button" onClick={() => { setDraftOpts(options); setShowSettings(s => !s); }} aria-expanded={showSettings} className={btn}><Settings2 size={14} /> {t('fcSettings')}</button>
           {showSettings && (
@@ -239,6 +252,9 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
         {data && (
           <button type="button" aria-label={t('fcClear')} title={t('fcClear')} onClick={() => { if (window.confirm(t('fcClearConfirm'))) forecastStore.setData(null); }}
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg border hover:bg-muted hover:text-destructive cursor-pointer"><Trash2 size={14} /></button>
+        )}
+        {analysis && (
+          <button type="button" onClick={() => setShowTransfer(true)} className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-semibold hover:bg-primary/90 cursor-pointer"><ArrowRightLeft size={14} /> {t('fcToRitm')}</button>
         )}
         <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void onFile(f); e.target.value = ''; }} />
       </div>
@@ -272,81 +288,69 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] font-semibold">{t('fcWeekOf', { from: dmy(analysis.targetWeek), to: dmy(addDays(analysis.targetWeek, 6)) })}</span>
-              <span className="ml-auto text-[12px] text-muted-foreground">{t('fcMeasure')}</span>
-              <span className="inline-flex rounded-lg border overflow-hidden" role="group" aria-label={t('fcMeasure')}>
-                {MEASURES.filter(m => analysis.measures[m]).map(m => (
-                  <button key={m} type="button" aria-pressed={measure === m} onClick={() => setMeasurePick(m)}
-                    className={cn('h-8 px-3 text-[12.5px] font-semibold border-r last:border-r-0 cursor-pointer', measure === m ? 'bg-primary text-primary-foreground' : 'bg-card hover:bg-muted')}>{unit(m)}</button>
-                ))}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-              <Tile label={`${t('fcForecastTotal')}, ${unit(measure)}`} value={fmt(measure, analysis.totals.forecast[measure])}
-                hint={t('fcRange', { low: fmt(measure, analysis.totals.low[measure]), high: fmt(measure, analysis.totals.high[measure]) })} />
-              <Tile label={t('fcOrdersNext')} value={int(analysis.ordersNext)} hint={t('fcOrdersHint')} />
-              <Tile label={t('fcStoresActive')} value={int(counts.active + counts.new + counts.silent)} hint={t('fcStoresHint', { n: counts.silent })} />
-              <Tile label={t('fcNewStores')} value={int(analysis.openings.total)}
-                hint={analysis.openings.expected === null ? t('fcNewUnknown') : t('fcNewExpected', { exp: num(analysis.openings.expected, 1), low: analysis.openings.low, high: analysis.openings.high })} />
-              <Tile label={t('fcClosedStores')} value={int(analysis.closures)} hint={t('fcClosedHint', { days: analysis.options.closedAfterDays })} />
-              <Tile label={t('fcAccuracy')} value={accuracy === null ? '—' : pct(accuracy)}
-                hint={accuracy === null ? t('fcAccuracyNA') : t('fcAccuracyHint', { method: t(`fcMethod_${method}`) })}
-                title={`${t('fcMethodsTitle')}:\n${METHODS.map(mm => `${t(`fcMethod_${mm}`)}: ${analysis.backtest[mm] === null ? '—' : pct(analysis.backtest[mm] as number)}`).join('\n')}`} />
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-              <Panel title={`${t('fcWeeksTitle')}, ${unit(measure)}`} className="xl:col-span-2">
-                <WeeksChart data={weekData} fmt={v => fmt(measure, v)} labels={{ fact: t('fcHistory'), forecast: t('fcForecast'), partial: t('fcPartialWeek') }} />
-              </Panel>
-              <Panel title={t('fcOpeningsTitle')} text={t('fcOpeningsText', { weeks: analysis.options.newAfterWeeks, days: analysis.options.closedAfterDays })}>
-                {analysis.openings.perWeek.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mb-2.5 text-[12px]">
-                    {analysis.openings.perWeek.map(w => (
-                      <span key={w.start} className={cn('rounded-md border px-1.5 py-0.5 tabular-nums', w.partial && 'opacity-60')} title={w.partial ? t('fcPartialWeek') : undefined}>
-                        <span className="text-muted-foreground">{dmy(w.start).slice(0, 5)}</span> +{w.count}
-                      </span>
-                    ))}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3 text-[12.5px]">
-                  {(['open', 'closed'] as const).map(kind => {
-                    const list = kind === 'open'
-                      ? analysis.stores.filter(s => s.openedWeek).sort((x, y) => y.firstDate.localeCompare(x.firstDate))
-                      : analysis.stores.filter(s => s.status === 'closed').sort((x, y) => y.lastDate.localeCompare(x.lastDate));
-                    return (
-                      <div key={kind}>
-                        <h3 className="font-semibold mb-1">{kind === 'open' ? t('fcOpenings') : t('fcClosures')} · {list.length}</h3>
-                        {!list.length ? <p className="text-muted-foreground">{kind === 'open' ? t('fcNoOpenings') : t('fcNoClosures')}</p> : (
-                          <ul className="space-y-0.5 max-h-40 overflow-y-auto pr-1">
-                            {list.map(s => (
-                              <li key={s.code}>
-                                <button type="button" onClick={() => setOpenCode(s.code)} className="w-full text-left flex gap-1.5 hover:bg-muted rounded px-1 cursor-pointer">
-                                  <span className="font-semibold">{s.code}</span>
-                                  <span className="truncate flex-1">{s.name}</span>
-                                  <span className="text-muted-foreground whitespace-nowrap">{kind === 'open' ? t('fcFirstOrder', { date: dmy(s.firstDate) }) : t('fcLastOrder', { date: dmy(s.lastDate) })}</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    );
-                  })}
+            {/* «Каспий»: the week in one line: the forecast first, then four supporting numbers */}
+            <div className="flex flex-wrap items-end gap-x-10 gap-y-3 px-1 pt-1 pb-2">
+              <div className="min-w-0">
+                <div className="text-[34px] font-bold leading-none tabular-nums tracking-tight">
+                  {fmt(measure, analysis.totals.forecast[measure])}<span className="text-[15px] font-semibold text-muted-foreground ml-1.5">{unit(measure)}</span>
                 </div>
+                <div className="text-[12.5px] text-muted-foreground mt-1.5">
+                  {t('fcForecastTotal')}, {t('fcWeekOf', { from: dmy(analysis.targetWeek), to: dmy(addDays(analysis.targetWeek, 6)) })} · {t('fcRange', { low: fmt(measure, analysis.totals.low[measure]), high: fmt(measure, analysis.totals.high[measure]) })}
+                </div>
+              </div>
+              <Fig value={int(analysis.ordersNext)} label={t('fcOrdersNext')} title={t('fcOrdersHint')} />
+              <Fig value={int(counts.active + counts.new + counts.silent)} label={t('fcStoresActive')} title={t('fcStoresHint', { n: counts.silent })} />
+              <Fig value={`+${int(analysis.openings.total)} / −${int(analysis.closures)}`} label={`${t('fcNewStores')} / ${t('fcClosedStores')}`}
+                title={analysis.openings.expected === null ? t('fcNewUnknown') : t('fcNewExpected', { exp: num(analysis.openings.expected, 1), low: analysis.openings.low, high: analysis.openings.high })} />
+              <Fig value={accuracy === null ? '—' : pct(accuracy)} label={t('fcAccuracy')}
+                title={`${accuracy === null ? t('fcAccuracyNA') : t('fcAccuracyHint', { method: t(`fcMethod_${method}`) })}\n\n${t('fcMethodsTitle')}:\n${METHODS.map(mm => `${t(`fcMethod_${mm}`)}: ${analysis.backtest[mm] === null ? '—' : pct(analysis.backtest[mm] as number)}`).join('\n')}`} />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[1fr_1fr_minmax(0,0.85fr)] gap-4">
+              <Panel title={`${t('fcWeeksTitle')}, ${unit(measure)}`}>
+                <WeeksChart height={210} data={weekData} fmt={v => fmt(measure, v)} labels={{ fact: t('fcHistory'), forecast: t('fcForecast'), partial: t('fcPartialWeek') }} />
+              </Panel>
+              <Panel title={`${t('fcByDayTitle')}, ${unit(measure)}`}>
+                <ByDayChart height={210} data={dayData} fmt={v => fmt(measure, v)} labels={{ even: t('fcEven'), rhythm: t('fcRhythm') }} />
+              </Panel>
+              <Panel title={t('fcOpeningsTitle')} className="lg:col-span-2 xl:col-span-1 flex flex-col">
+                {(() => {
+                  const list = [
+                    ...analysis.stores.filter(s => s.openedWeek).map(s => ({ s, kind: 'new' as const, date: s.firstDate })),
+                    ...analysis.stores.filter(s => s.status === 'closed').map(s => ({ s, kind: 'closed' as const, date: s.lastDate })),
+                  ].sort((x, y) => y.date.localeCompare(x.date));
+                  if (!list.length) return <p className="text-[12.5px] text-muted-foreground">{t('fcNoOpenings')} · {t('fcNoClosures')}</p>;
+                  return (
+                    <ul className="text-[12.5px] max-h-[196px] overflow-y-auto -mx-1 pr-1">
+                      {list.map(({ s, kind, date }) => (
+                        <li key={`${kind}-${s.code}`}>
+                          <button type="button" onClick={() => setOpenCode(s.code)}
+                            title={kind === 'new' ? t('fcFirstOrder', { date: dmy(date) }) : t('fcLastOrder', { date: dmy(date) })}
+                            className="w-full grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-1 py-1 rounded hover:bg-muted text-left cursor-pointer">
+                            <StatusBadge status={kind} />
+                            <span className="truncate">{s.name || s.code}</span>
+                            <span className="text-muted-foreground tabular-nums">{dmy(date).slice(0, 5)}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
+                <p className="text-[12px] text-muted-foreground mt-auto pt-2">
+                  {analysis.openings.expected === null ? t('fcNewUnknown') : t('fcNewExpected', { exp: num(analysis.openings.expected, 1), low: analysis.openings.low, high: analysis.openings.high })}
+                </p>
               </Panel>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-              <Panel title={`${t('fcByDayTitle')}, ${unit(measure)}`} text={t('fcByDayText')} className="xl:col-span-2">
-                <ByDayChart data={dayData} fmt={v => fmt(measure, v)} labels={{ even: t('fcEven'), rhythm: t('fcRhythm') }} />
-              </Panel>
-              <Panel title={t('fcRhythmTitle')} text={t('fcRhythmText', { dir: t(analysis.rhythm.direction === 'forward' ? 'fcDirForward' : 'fcDirBackward') })}>
-                <RhythmChart data={ALL_WEEKDAYS.map((d, i) => ({ label: dayShort(d), share: analysis.rhythm.chain[i] * 100 }))} fmt={v => pct(v)} />
-                {example && <p className="text-[12px] text-muted-foreground mt-1">{t('fcRhythmExample', { a: m3(20 * example[0]), b: m3(20 * example[3]) })}</p>}
-              </Panel>
-            </div>
+            <section className="rounded-xl border bg-card p-3.5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-4 items-center">
+              <div>
+                <h2 className="text-[14px] font-bold">{t('fcRhythmTitle')}</h2>
+                <p className="text-[12px] text-muted-foreground mt-0.5">{t('fcRhythmText', { dir: t(analysis.rhythm.direction === 'forward' ? 'fcDirForward' : 'fcDirBackward') })}</p>
+                {example && <p className="text-[12px] text-muted-foreground mt-1.5">{t('fcRhythmExample', { a: m3(20 * example[0]), b: m3(20 * example[3]) })}</p>}
+                <p className="text-[12px] text-muted-foreground mt-1.5">{t('fcByDayText')}</p>
+              </div>
+              <RhythmChart data={ALL_WEEKDAYS.map((d, i) => ({ label: dayShort(d), share: analysis.rhythm.chain[i] * 100 }))} fmt={v => pct(v)} />
+            </section>
 
             <Panel title={t('fcStoresTitle')} right={<span className="text-[12px] text-muted-foreground">{t('fcShownOf', { shown: int(rows.length), total: int(counts.all) })}</span>}>
               <div className="flex flex-wrap items-center gap-2 mb-2">

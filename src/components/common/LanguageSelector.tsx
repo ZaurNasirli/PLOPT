@@ -4,7 +4,7 @@ import { useTranslation } from '../../i18n/I18nContext';
 import { FlagIcon } from './FlagIcon';
 import { cn } from '../../lib/utils';
 
-export const LanguageSelector: React.FC<{ className?: string }> = ({ className }) => {
+export const LanguageSelector: React.FC<{ className?: string; placement?: 'below' | 'side' }> = ({ className, placement = 'below' }) => {
   const { language, setLanguage, languages, currentLanguageOption, t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -50,7 +50,7 @@ export const LanguageSelector: React.FC<{ className?: string }> = ({ className }
 
       {isOpen && (
         <div 
-          className="absolute right-0 top-full mt-2 w-48 rounded-xl border border-border bg-card/95 backdrop-blur-md shadow-2xl p-1.5 ring-1 ring-black/5 dark:ring-white/10"
+          className={cn("absolute w-48 rounded-xl", placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2', " border border-border bg-card/95 backdrop-blur-md shadow-2xl p-1.5 ring-1 ring-black/5 dark:ring-white/10")}
           style={{ zIndex: 99999 }}
         >
           <div className="px-2.5 py-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider border-b border-border/50 mb-1">

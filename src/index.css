@@ -9,57 +9,57 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
   
   --radius-lg: 0.75rem;
   --radius-md: calc(0.75rem - 2px);
   --radius-sm: calc(0.75rem - 4px);
 
-  /* Soft Light Mode (less glaring white) */
-  --color-background: hsl(220 18% 95.5%);
-  --color-foreground: hsl(222 24% 14%);
-  --color-card: hsl(220 16% 98.8%);
-  --color-card-foreground: hsl(222 24% 14%);
-  --color-popover: hsl(220 16% 98.8%);
-  --color-popover-foreground: hsl(222 24% 14%);
-  --color-primary: hsl(212 90% 46%);
-  --color-primary-foreground: hsl(0 0% 100%);
-  --color-secondary: hsl(220 14% 91%);
-  --color-secondary-foreground: hsl(222 24% 14%);
-  --color-muted: hsl(220 14% 91%);
-  --color-muted-foreground: hsl(220 12% 44%);
-  --color-accent: hsl(142 70% 42%);
-  --color-accent-foreground: hsl(222 24% 14%);
-  --color-destructive: hsl(0 80% 55%);
-  --color-destructive-foreground: hsl(0 0% 98%);
-  --color-border: hsl(220 14% 86%);
-  --color-input: hsl(220 14% 86%);
-  --color-ring: hsl(212 90% 46%);
-  --color-warning: hsl(35 92% 48%);
+  /* «Каспий»: calm light workbench, one teal accent */
+  --color-background: #F2F4F5;
+  --color-foreground: #16212A;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #16212A;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #16212A;
+  --color-primary: #0B6B75;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #EEF2F3;
+  --color-secondary-foreground: #16212A;
+  --color-muted: #EEF2F3;
+  --color-muted-foreground: #5A6771;
+  --color-accent: #E0F0F1;
+  --color-accent-foreground: #075059;
+  --color-destructive: #C62828;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #DDE3E7;
+  --color-input: #DDE3E7;
+  --color-ring: #0B6B75;
+  --color-warning: #B26A00;
 }
 
 .dark {
-  /* Soft Dark Mode (softer slate/navy instead of pitch black) */
-  --color-background: hsl(222 22% 13%);
-  --color-foreground: hsl(210 24% 94%);
-  --color-card: hsl(222 20% 17.5%);
-  --color-card-foreground: hsl(210 24% 94%);
-  --color-popover: hsl(222 20% 18.5%);
-  --color-popover-foreground: hsl(210 24% 94%);
-  --color-primary: hsl(212 92% 56%);
-  --color-primary-foreground: hsl(0 0% 100%);
-  --color-secondary: hsl(222 18% 22.5%);
-  --color-secondary-foreground: hsl(210 24% 94%);
-  --color-muted: hsl(222 18% 22.5%);
-  --color-muted-foreground: hsl(218 15% 66%);
-  --color-accent: hsl(142 70% 46%);
-  --color-accent-foreground: hsl(0 0% 100%);
-  --color-destructive: hsl(0 75% 56%);
-  --color-destructive-foreground: hsl(0 0% 100%);
-  --color-border: hsl(222 16% 26%);
-  --color-input: hsl(222 16% 26%);
-  --color-ring: hsl(212 92% 56%);
-  --color-warning: hsl(35 92% 52%);
+  /* «Каспий» at night: graphite surfaces, the same teal made lighter */
+  --color-background: #111619;
+  --color-foreground: #E6ECEF;
+  --color-card: #182026;
+  --color-card-foreground: #E6ECEF;
+  --color-popover: #1C252C;
+  --color-popover-foreground: #E6ECEF;
+  --color-primary: #3FB3BE;
+  --color-primary-foreground: #06262A;
+  --color-secondary: #212B32;
+  --color-secondary-foreground: #E6ECEF;
+  --color-muted: #212B32;
+  --color-muted-foreground: #9AA8B2;
+  --color-accent: #173A3F;
+  --color-accent-foreground: #BFE6EA;
+  --color-destructive: #EF5350;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #2A363F;
+  --color-input: #2A363F;
+  --color-ring: #3FB3BE;
+  --color-warning: #F0A63A;
 }
 
 @layer base {

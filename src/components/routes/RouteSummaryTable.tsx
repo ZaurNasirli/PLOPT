@@ -101,7 +101,7 @@ export const RouteSummaryTable: React.FC<RouteSummaryTableProps> = ({
                   <td className="px-3 py-2.5 text-right tabular-nums">{i.stopsCount}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums font-semibold">{i.km}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{hm(i.totalMin)}</td>
-                  <td className="px-3 py-2.5 min-w-[150px]"><LoadBar pct={i.loadPct} /></td>
+                  <td className="px-3 py-2.5 min-w-[150px]"><LoadBar pct={i.loadPct} status={i.status} /></td>
                   <td className="px-3 py-2.5 whitespace-nowrap">{i.truckName || '—'}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{Math.round(i.weight)} {t('unitKg')}{i.wtPct !== null && <span className="text-muted-foreground"> · {i.wtPct}%</span>}</td>
                   <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap">{Math.round(i.volume * 10) / 10} {t('unitM3')}{i.volPct !== null && <span className="text-muted-foreground"> · {i.volPct}%</span>}</td>

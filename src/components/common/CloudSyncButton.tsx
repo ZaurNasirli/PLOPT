@@ -9,9 +9,11 @@ interface CloudSyncButtonProps {
   variant?: 'desktop' | 'mobile';
   /** Extra facts shown in the panel (e.g. store directory and road cache sizes) */
   details?: { label: string; value: string }[];
+  /** Where the panel opens: under the button (top bar) or to its right (side rail) */
+  placement?: 'below' | 'side';
 }
 
-export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({ cloud, variant = 'desktop', details = [] }) => {
+export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({ cloud, variant = 'desktop', details = [], placement = 'below' }) => {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -88,7 +90,7 @@ export const CloudSyncButton: React.FC<CloudSyncButtonProps> = ({ cloud, variant
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-24px)] z-[3500] rounded-xl border bg-card text-card-foreground shadow-2xl p-3 space-y-3 text-xs">
+        <div className={cn("absolute w-72 max-w-[calc(100vw-24px)] z-[3500]", placement === 'side' ? 'left-full bottom-0 ml-3' : 'right-0 top-full mt-2', " rounded-xl border bg-card text-card-foreground shadow-2xl p-3 space-y-3 text-xs")}>
           <div className="flex items-center gap-2">
             {icon}
             <div className="min-w-0">

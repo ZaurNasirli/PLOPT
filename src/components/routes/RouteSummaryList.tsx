@@ -3,7 +3,8 @@ import { Table2, EyeOff, Lock } from 'lucide-react';
 import { RouteInsight } from '../../services/routeInsights';
 import { useTranslation } from '../../i18n/I18nContext';
 import { cn } from '../../lib/utils';
-import { LoadBar, RouteDot, RouteListFilter, RouteListSort, StatusPill } from './RouteViewParts';
+import { formatHoursMinutes } from '../../services/routeInsights';
+import { LoadBar, RouteBadge, RouteListFilter, RouteListSort, StatusPill, routeBadge } from './RouteViewParts';
 
 interface RouteSummaryListProps {
   /** already filtered and sorted */
@@ -18,13 +19,16 @@ interface RouteSummaryListProps {
   onSelect: (id: string | null) => void;
   onHover: (id: string | null) => void;
   onOpenTable: () => void;
+  /** Shown right under the chosen route (its stops and actions) */
+  expanded?: React.ReactNode;
 }
 
 /** Compact, uniform list of routes: status and load are readable at a glance. */
 export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
-  items, totalCount, selectedRouteId, lockedRouteIds, filter, sort, onSetFilter, onSetSort, onSelect, onHover, onOpenTable
+  items, totalCount, selectedRouteId, lockedRouteIds, filter, sort, onSetFilter, onSetSort, onSelect, onHover, onOpenTable, expanded
 }) => {
   const { t } = useTranslation();
+  const hm = (m: number) => formatHoursMinutes(m, t('unitHourShort'), t('unitMinShort'));
 
   return (
     <div className="border rounded-xl bg-card overflow-hidden">
@@ -80,12 +84,12 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
         </div>
       ) : (
         <ul className="divide-y" role="listbox" aria-label={t('rvRoutes')}>
-          {items.map(i => {
+          {items.map((i, idx) => {
             const selected = i.route.id === selectedRouteId;
             const locked = lockedRouteIds.includes(i.route.id);
             return (
+              <React.Fragment key={`rv-row-${i.route.id}`}>
               <li
-                key={`rv-row-${i.route.id}`}
                 id={`rv-row-${i.route.id}`}
                 role="option"
                 aria-selected={selected}
@@ -95,31 +99,32 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
                 onMouseEnter={() => onHover(i.route.id)}
                 onMouseLeave={() => onHover(null)}
                 className={cn(
-                  'relative px-3 py-2.5 cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset',
-                  selected ? 'bg-primary/10' : 'hover:bg-muted/50',
+                  'relative grid grid-cols-[24px_minmax(0,1fr)_auto] gap-x-2.5 items-start px-3 py-2.5 cursor-pointer transition-colors outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset',
+                  selected ? 'bg-accent/45' : 'hover:bg-muted/60',
                   !i.route.isVisible && 'opacity-55'
                 )}
               >
-                {selected && <span className="absolute left-0 inset-y-0 w-1" style={{ backgroundColor: i.route.color }} />}
-                <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 min-w-0">
-                    <RouteDot color={i.route.color} />
-                    <span className="font-semibold text-[14px] truncate" title={i.route.name}>{i.route.name}</span>
-                    {locked && <Lock size={12} className="text-amber-500 shrink-0" aria-label={t('rvLocked')} />}
+                <RouteBadge color={i.route.color} label={routeBadge(i.route.name, idx + 1)} className="mt-0.5" />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-semibold text-[13.5px] truncate" title={i.route.name}>{i.route.name}</span>
+                    {locked && <Lock size={12} className="text-warning shrink-0" aria-label={t('rvLocked')} />}
                     {i.route.barrierStatus === 'detour' && (
                       <span className="text-[11px] shrink-0" title={t('barrierRouteDetourBadge')} aria-label={t('barrierRouteDetourBadge')}>🚧</span>
                     )}
                     {!i.route.isVisible && <EyeOff size={12} className="text-muted-foreground shrink-0" />}
                   </span>
-                  <StatusPill status={i.status} />
-                </div>
-                <div className="mt-1.5 flex items-center gap-3 text-[12.5px] text-muted-foreground">
-                  <span className="tabular-nums shrink-0">
-                    {i.stopsCount} {t('rvStops')} · <span className="text-foreground font-semibold">{i.km}</span> {t('unitKm')}
+                  <span className="block mt-0.5 text-[12px] text-muted-foreground tabular-nums truncate">
+                    {i.stopsCount} {t('rvStops')} · {i.km} {t('unitKm')} · {hm(i.totalMin)}
                   </span>
-                  <LoadBar pct={i.loadPct} className="flex-1" />
-                </div>
+                  {i.status !== 'ok' && <StatusPill status={i.status} className="mt-1" />}
+                </span>
+                <span className="w-[92px] pt-0.5">
+                  <LoadBar pct={i.loadPct} status={i.status} />
+                </span>
               </li>
+              {selected && expanded && <li role="presentation" className="!border-t-0">{expanded}</li>}
+              </React.Fragment>
             );
           })}
         </ul>

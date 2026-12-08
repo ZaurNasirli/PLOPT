@@ -204,7 +204,7 @@ const RunDialog: React.FC<{ onClose: () => void; filteredCodes: string[] | null;
             <div className="inline-flex rounded-lg border border-ink-200 overflow-hidden" role="radiogroup">
               {[t.opt.softer, t.opt.asRules, t.opt.stricter].map((label, k) => (
                 <button key={k} type="button" role="radio" aria-checked={strict === k} onClick={() => setStrict(k)}
-                  className={cn('h-8 px-3 text-[12.5px] font-semibold cursor-pointer border-r border-ink-200 last:border-r-0', strict === k ? 'bg-brand-600 text-white' : 'bg-ink-0 text-ink-700 hover:bg-ink-50')}>
+                  className={cn('h-8 px-3 text-[12.5px] font-semibold cursor-pointer border-r border-ink-200 last:border-r-0', strict === k ? 'bg-brand-600 text-brand-ink' : 'bg-ink-0 text-ink-700 hover:bg-ink-50')}>
                   {label}{k !== 1 && <span className="opacity-70"> · Wgrp × {STRICTNESS[k]}</span>}
                 </button>
               ))}
