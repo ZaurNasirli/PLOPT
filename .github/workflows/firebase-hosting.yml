@@ -48,4 +48,6 @@ jobs:
           expires: 30d
       - name: Show the preview link
         if: github.ref_name != 'ccr-3ca37d41-tlg7gi'
-        run: echo "Preview link: ${{ steps.preview.outputs.details_url }}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "Preview link - ${{ steps.preview.outputs.details_url }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Preview link - ${{ steps.preview.outputs.details_url }}"
