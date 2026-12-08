@@ -222,7 +222,7 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
       <div ref={box} className="absolute inset-0" />
       <div className="absolute top-3 right-3 z-[500]">
         <button type="button" onClick={() => setLassoOn(o => !o)} aria-pressed={lassoOn}
-          className={cn('h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[12.5px] font-semibold shadow cursor-pointer', lassoOn ? 'bg-brand-600 border-brand-600 text-white' : 'bg-ink-0 border-ink-200 text-ink-800 hover:border-brand-400')}>
+          className={cn('h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border text-[12.5px] font-semibold shadow cursor-pointer', lassoOn ? 'bg-brand-600 border-brand-600 text-brand-ink' : 'bg-ink-0 border-ink-200 text-ink-800 hover:border-brand-400')}>
           <Lasso size={14} /> {lassoOn ? t.mapv.lassoOn : t.mapv.lasso}
         </button>
       </div>

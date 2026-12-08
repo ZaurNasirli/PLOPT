@@ -10,7 +10,7 @@ import { useRotaI18n } from '../i18n';
 type BtnVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success';
 
 const BTN: Record<BtnVariant, string> = {
-  primary: 'bg-brand-600 text-white hover:bg-brand-700 border border-brand-600',
+  primary: 'bg-brand-600 text-brand-ink hover:bg-brand-700 border border-brand-600',
   secondary: 'bg-ink-0 text-ink-800 border border-ink-200 hover:border-brand-400 hover:text-brand-700',
   ghost: 'text-ink-600 hover:bg-ink-100 hover:text-ink-900 border border-transparent',
   danger: 'bg-ink-0 text-rose-700 border border-rose-200 hover:bg-rose-50',
@@ -119,7 +119,7 @@ export const MultiSelect: React.FC<{
         )}
       >
         {label}
-        <span className={cn('px-1.5 rounded-full text-[11px] tabular-nums', active ? 'bg-brand-600 text-white' : 'bg-ink-100 text-ink-600')}>
+        <span className={cn('px-1.5 rounded-full text-[11px] tabular-nums', active ? 'bg-brand-600 text-brand-ink' : 'bg-ink-100 text-ink-600')}>
           {active ? selected.length : t.filters.any}
         </span>
         <ChevronDown size={13} className={cn('transition-transform', open && 'rotate-180')} />

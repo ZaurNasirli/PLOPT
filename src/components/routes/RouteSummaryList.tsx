@@ -117,7 +117,7 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
                   <span className="tabular-nums shrink-0">
                     {i.stopsCount} {t('rvStops')} · <span className="text-foreground font-semibold">{i.km}</span> {t('unitKm')}
                   </span>
-                  <LoadBar pct={i.loadPct} className="flex-1" />
+                  <LoadBar pct={i.loadPct} status={i.status} className="flex-1" />
                 </div>
               </li>
             );
