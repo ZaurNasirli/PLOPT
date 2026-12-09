@@ -37,6 +37,7 @@ import {
 , ArrowLeftRight } from 'lucide-react';
 import { Order, Route, Store, TruckType, Zone, StreetHighlight, StoreMarkerLabelMode, RouteVersion, RoadBarrier } from '../../types';
 import { MapView } from '../map/MapView';
+import { designMarkerTheme, useDesign } from '../../design/design';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { LanguageSelector } from '../common/LanguageSelector';
 import { Button, Card, Badge, Input } from '../common/UIComponents';
@@ -157,6 +158,7 @@ export const AndroidMobileLayout: React.FC<AndroidMobileLayoutProps> = ({
   onToggleAllRouteLines
 }) => {
   const { t } = useTranslation();
+  const design = useDesign();
   const [activeTab, setActiveTab] = useState<MobileTab>('map');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [activeStoreDetail, setActiveStoreDetail] = useState<Store | null>(null);
@@ -359,6 +361,8 @@ export const AndroidMobileLayout: React.FC<AndroidMobileLayoutProps> = ({
         {/* TAB 1: MAP VIEW */}
         <div className={cn("w-full h-full relative", activeTab === 'map' ? 'block' : 'hidden')}>
           <MapView
+            nightMap={design === 'night' && isDarkMode}
+            markerTheme={designMarkerTheme(design, isDarkMode)}
             barriers={barriers}
             orders={filteredOrders}
             routes={routes}

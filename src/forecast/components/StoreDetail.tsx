@@ -50,7 +50,7 @@ export const StoreDetail: React.FC<{ s: StoreForecast; a: Analysis; measure: Mea
               {weeks.map(({ w, v }) => (
                 <span key={w.start} className="rounded-md border px-2 py-1 tabular-nums"><span className="text-muted-foreground">{dmy(w.start).slice(0, 5)}</span> {fmt(measure, v as number)}</span>
               ))}
-              <span className="rounded-md border px-2 py-1 tabular-nums border-[var(--fc-s2)]"><span className="text-muted-foreground">{dmy(a.targetWeek).slice(0, 5)}</span> {fmt(measure, s.forecast[measure])}</span>
+              <span className="rounded-md border px-2 py-1 tabular-nums border-[var(--fc-forecast)]"><span className="text-muted-foreground">{dmy(a.targetWeek).slice(0, 5)}</span> {fmt(measure, s.forecast[measure])}</span>
             </div>
           </section>
         )}

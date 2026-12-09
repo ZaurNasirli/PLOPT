@@ -29,6 +29,7 @@
   --color-brand-800: oklch(42.4% 0.199 265.638);
   --color-brand-900: oklch(37.9% 0.146 265.522);
   --color-brand-950: oklch(28.2% 0.091 267.935);
+  --color-brand-ink: #ffffff;
   --color-night-600: oklch(44.6% 0.043 257.281);
   --color-night-700: oklch(37.2% 0.044 257.287);
   --color-night-800: oklch(27.9% 0.041 260.031);
@@ -268,3 +269,142 @@
   border-color: var(--color-ink-200);
 }
 
+
+/* ================================================================
+ * Ritm in the alternative designs (<html data-design="…">, the «Дизайн» button).
+ * Only the accent scale, the neutral steps and the chart colours change; the classic look above is the default.
+ * ================================================================ */
+
+/* «Ночная смена» */
+html:not(.dark)[data-design="night"] .rota-root[data-skin="plopt"] {
+  --color-brand-50: #FBF3EA;
+  --color-brand-100: #F6E5D1;
+  --color-brand-200: #ECCBA5;
+  --color-brand-300: #DDA86F;
+  --color-brand-400: #C9843F;
+  --color-brand-500: #B86A1F;
+  --color-brand-700: #8C4710;
+  --color-brand-800: #70390E;
+  --color-brand-900: #562C0B;
+  --color-brand-950: #391D07;
+}
+html.dark[data-design="night"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #8FA2B8;
+  --rota-viz-after: #F0A63A;
+  --rota-viz-neg: #4A9BE0;
+  --rota-viz-pos: #E86A6A;
+  --color-ink-300: #33496A;
+  --color-ink-400: #6F84A0;
+  --color-ink-600: #B4C2D3;
+  --color-ink-700: #C8D3E0;
+  --color-ink-800: #DCE4EE;
+  --color-ink-950: #F5F8FB;
+  --color-brand-50: color-mix(in oklab, #F0A63A 12%, var(--color-card));
+  --color-brand-100: color-mix(in oklab, #F0A63A 20%, var(--color-card));
+  --color-brand-200: color-mix(in oklab, #F0A63A 34%, var(--color-card));
+  --color-brand-300: color-mix(in oklab, #F0A63A 55%, var(--color-card));
+  --color-brand-400: #F3B65C;
+  --color-brand-500: #F0A63A;
+  --color-brand-700: #F5BC66;
+  --color-brand-800: #F8CE8E;
+  --color-brand-900: #FBE0B6;
+  --color-brand-950: #FDF0DC;
+  --color-brand-ink: #1A1205;
+  --color-night-600: #2E4668;
+  --color-night-700: #24375A;
+  --color-night-800: #1D2E49;
+  --color-night-900: #16253C;
+  --color-night-950: #0F1B2E;
+}
+
+/* «Каспий» */
+html:not(.dark)[data-design="caspian"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #AEB8BF;
+  --rota-viz-after: #0B6B75;
+  --rota-viz-neg: #0B6B75;
+  --rota-viz-pos: #C62828;
+  --color-brand-50: #EEF7F8;
+  --color-brand-100: #E0F0F1;
+  --color-brand-200: #BFE0E3;
+  --color-brand-300: #8CC6CC;
+  --color-brand-400: #4FA3AC;
+  --color-brand-500: #1C8590;
+  --color-brand-700: #075059;
+  --color-brand-800: #06424A;
+  --color-brand-900: #05353B;
+  --color-brand-950: #03242A;
+}
+html.dark[data-design="caspian"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #6B7A85;
+  --rota-viz-after: #3FB3BE;
+  --rota-viz-neg: #3FB3BE;
+  --rota-viz-pos: #E86A6A;
+  --color-ink-300: hsl(204 14% 30%);
+  --color-ink-400: hsl(204 10% 48%);
+  --color-ink-600: hsl(204 12% 74%);
+  --color-ink-700: hsl(204 14% 83%);
+  --color-ink-800: hsl(204 16% 90%);
+  --color-ink-950: hsl(204 20% 98%);
+  --color-brand-50: color-mix(in oklab, #3FB3BE 12%, var(--color-card));
+  --color-brand-100: color-mix(in oklab, #3FB3BE 20%, var(--color-card));
+  --color-brand-200: color-mix(in oklab, #3FB3BE 34%, var(--color-card));
+  --color-brand-300: color-mix(in oklab, #3FB3BE 55%, var(--color-card));
+  --color-brand-400: #63C3CC;
+  --color-brand-500: #3FB3BE;
+  --color-brand-700: #7CCFD6;
+  --color-brand-800: #A5DFE4;
+  --color-brand-900: #CDEEF1;
+  --color-brand-950: #E8F7F8;
+  --color-brand-ink: #06262A;
+  --color-night-600: hsl(204 14% 34%);
+  --color-night-700: hsl(204 16% 26%);
+  --color-night-800: hsl(204 18% 20%);
+  --color-night-900: hsl(204 20% 15%);
+  --color-night-950: hsl(204 22% 10%);
+}
+
+/* «Ведомость» */
+html:not(.dark)[data-design="vedomost"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #B9BEC7;
+  --rota-viz-after: #A3173F;
+  --rota-viz-neg: #4A6FA5;
+  --rota-viz-pos: #A3173F;
+  --color-brand-50: #FBEFF3;
+  --color-brand-100: #F7E3E9;
+  --color-brand-200: #EFC3D0;
+  --color-brand-300: #E092AA;
+  --color-brand-400: #CC5679;
+  --color-brand-500: #B82A54;
+  --color-brand-700: #7E0F2F;
+  --color-brand-800: #660C26;
+  --color-brand-900: #4F091D;
+  --color-brand-950: #330512;
+}
+html.dark[data-design="vedomost"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #6B717D;
+  --rota-viz-after: #E0466F;
+  --rota-viz-neg: #6F9BD8;
+  --rota-viz-pos: #E0466F;
+  --color-ink-300: hsl(220 10% 30%);
+  --color-ink-400: hsl(220 8% 48%);
+  --color-ink-600: hsl(220 10% 74%);
+  --color-ink-700: hsl(220 12% 83%);
+  --color-ink-800: hsl(220 14% 90%);
+  --color-ink-950: hsl(220 20% 98%);
+  --color-brand-50: color-mix(in oklab, #E0466F 12%, var(--color-card));
+  --color-brand-100: color-mix(in oklab, #E0466F 20%, var(--color-card));
+  --color-brand-200: color-mix(in oklab, #E0466F 34%, var(--color-card));
+  --color-brand-300: color-mix(in oklab, #E0466F 55%, var(--color-card));
+  --color-brand-400: #E86A8C;
+  --color-brand-500: #E0466F;
+  --color-brand-700: #F08CA7;
+  --color-brand-800: #F5B8C9;
+  --color-brand-900: #FAD6E0;
+  --color-brand-950: #FDEDF2;
+  --color-brand-ink: #1D0710;
+  --color-night-600: hsl(220 10% 34%);
+  --color-night-700: hsl(220 12% 26%);
+  --color-night-800: hsl(220 14% 20%);
+  --color-night-900: hsl(220 16% 15%);
+  --color-night-950: hsl(220 18% 10%);
+}

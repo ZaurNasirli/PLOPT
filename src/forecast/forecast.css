@@ -2,8 +2,51 @@
 .fc-root {
   --fc-s1: #2a78d6;
   --fc-s2: #eb6834;
+  /* roles: history vs forecast (weeks chart), main vs alternative split (days chart) */
+  --fc-fact: var(--fc-s1);
+  --fc-forecast: var(--fc-s2);
+  --fc-main: var(--fc-s1);
+  --fc-alt: var(--fc-s2);
 }
 .dark .fc-root {
   --fc-s1: #3987e5;
   --fc-s2: #d95926;
+}
+
+/* «Ночная смена» (dark): the forecast and the main split are amber, everything for comparison is a quiet grey-blue */
+html.dark[data-design="night"] .fc-root {
+  --fc-fact: #7F93AE;
+  --fc-forecast: #F0A63A;
+  --fc-main: #F0A63A;
+  --fc-alt: #7F93AE;
+}
+/* «Каспий»: history is a quiet grey, the forecast and the main split are teal, the alternative is an outline */
+html:not(.dark)[data-design="caspian"] .fc-root {
+  --fc-fact: #A9B4BB;
+  --fc-forecast: #0B6B75;
+  --fc-main: #0B6B75;
+  --fc-alt: #E9EEF0;
+  --fc-alt-stroke: #9AA5AE;
+}
+html.dark[data-design="caspian"] .fc-root {
+  --fc-fact: #5E6C76;
+  --fc-forecast: #3FB3BE;
+  --fc-main: #3FB3BE;
+  --fc-alt: #26323A;
+  --fc-alt-stroke: #7D8A93;
+}
+/* «Ведомость»: history in pencil grey, the forecast in garnet ink */
+html:not(.dark)[data-design="vedomost"] .fc-root {
+  --fc-fact: #B9BEC7;
+  --fc-forecast: #A3173F;
+  --fc-main: #A3173F;
+  --fc-alt: #EEF0F3;
+  --fc-alt-stroke: #9AA0AB;
+}
+html.dark[data-design="vedomost"] .fc-root {
+  --fc-fact: #5B616C;
+  --fc-forecast: #E0466F;
+  --fc-main: #E0466F;
+  --fc-alt: #2A2F38;
+  --fc-alt-stroke: #7D838F;
 }

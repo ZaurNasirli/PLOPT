@@ -2,6 +2,13 @@ import React, { Component, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { I18nProvider } from './i18n/I18nContext.tsx';
+// fonts of the alternative designs (the browser downloads only the one in use)
+import '@fontsource-variable/geologica';
+import '@fontsource-variable/onest';
+import '@fontsource-variable/golos-text';
+import '@fontsource-variable/unbounded';
+// sets <html data-design> from the saved choice before the first paint
+import './design/design';
 import './index.css';
 
 interface ErrorBoundaryProps {

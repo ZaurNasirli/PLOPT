@@ -101,6 +101,10 @@ export interface RoutesManagementPanelProps {
   onSetRouteListFilter: (f: RouteListFilter) => void;
   onSetRouteListSort: (s: RouteListSort) => void;
   onOpenSummaryTable: () => void;
+  /** Stops and actions of the chosen route, shown inside the list («Каспий») */
+  routeListExpanded?: React.ReactNode;
+  /** «Каспий»: plan tools as one row of small buttons, the road-geometry line only while it is still calculating */
+  compact?: boolean;
 }
 
 export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
@@ -155,12 +159,15 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
   onSetRouteListFilter,
   onSetRouteListSort,
   onOpenSummaryTable,
+  routeListExpanded,
+  compact = false,
 }) => {
   const { t } = useTranslation();
+  const toolBtn = 'h-8 w-8 inline-flex items-center justify-center rounded-lg border bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors disabled:opacity-40 disabled:pointer-events-none';
 
   return (
     <div 
-      className="flex-1 overflow-y-auto scrollbar-thin space-y-4 pr-1"
+      className={cn("flex-1 overflow-y-auto scrollbar-thin pr-1", compact ? "space-y-3" : "space-y-4")}
       onMouseLeave={() => {
         if (hoveredRouteId) onSetHoveredRouteId(null);
       }}
@@ -201,6 +208,54 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
           </button>
         </div>
 
+        {compact ? (
+          <>
+        {/* «Каспий»: the plan tools in one row of small buttons, the plan check on the right */}
+        <div className="flex items-center gap-1">
+          <button type="button" className={toolBtn} onClick={onExportRoutesToExcel} disabled={routes.length === 0}
+            title="Экспорт маршрутов и точек в Excel (.xlsx)" aria-label="Excel">
+            <FileSpreadsheet size={15} />
+          </button>
+          <button type="button" className={toolBtn} onClick={onExportRoutesToPdf} disabled={routes.length === 0}
+            title={t('exportPdfDesc')} aria-label={t('btnExportPdf')}>
+            <Download size={15} />
+          </button>
+          <button type="button" className={cn(toolBtn, !showAllRouteLines && 'text-destructive border-destructive/40')} onClick={onToggleShowAllRouteLines}
+            title={showAllRouteLines ? t('btnHideRouteLines') : t('btnShowRouteLines')} aria-label={showAllRouteLines ? t('btnHideRouteLines') : t('btnShowRouteLines')}>
+            {showAllRouteLines ? <Eye size={15} /> : <EyeOff size={15} />}
+          </button>
+          {onOpenWhatIf && (
+            <button type="button" className={toolBtn} onClick={onOpenWhatIf}
+              title="What-If Анализ: Моделирование сценариев (5 vs 6 vs 7 машин)" aria-label="What-If">
+              <Sparkles size={15} />
+            </button>
+          )}
+          {onOpenConstraints && (
+            <button type="button" className={toolBtn} onClick={onOpenConstraints}
+              title="Ограничения: Must Stay Together, Avoid Together, Фиксация точек" aria-label="Связки / Lock">
+              <Lock size={14} />
+            </button>
+          )}
+          <button
+            type="button"
+            className={cn(
+              "ml-auto h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border text-[12px] font-semibold cursor-pointer transition-colors min-w-0",
+              planValidationResult.status === 'ERROR' && "bg-destructive/10 text-destructive border-destructive/30",
+              planValidationResult.status === 'WARNING' && "bg-warning/10 text-warning border-warning/35",
+              planValidationResult.status === 'VALID' && "bg-accent text-accent-foreground border-primary/25"
+            )}
+            onClick={onOpenValidationModal}
+            title={`${t('planValidationDesc')}\n${t('planValidation')}: ${planValidationResult.status === 'VALID' ? t('planValidationOk') : `${planValidationResult.errorRoutesCount} ${t('planValidationErrors')}, ${planValidationResult.warningRoutesCount} ${t('planValidationWarnings')}`}`}
+          >
+            {planValidationResult.status === 'VALID' ? <ShieldCheck size={14} /> : planValidationResult.status === 'WARNING' ? <AlertTriangle size={14} /> : <AlertOctagon size={14} />}
+            <span className="truncate">
+              {planValidationResult.status === 'VALID' ? t('planValidationOk') : `${planValidationResult.errorRoutesCount} / ${planValidationResult.warningRoutesCount}`}
+            </span>
+          </button>
+        </div>
+          </>
+        ) : (
+          <>
         <div className="grid grid-cols-2 gap-2">
           <button 
             type="button"
@@ -297,8 +352,22 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             </button>
           )}
         </div>
+          </>
+        )}
       </div>
 
+      {compact ? (
+        <>
+      {routes.length > 0 && routes.some(r => !r.isRealRoad) && (
+        <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground px-0.5">
+          <Navigation size={13} className="text-primary shrink-0" />
+          <span className="truncate">{t('calculatingNavPath', { count: routes.length - routes.filter(r => r.isRealRoad).length })}</span>
+          <span className="ml-auto tabular-nums font-semibold text-foreground">{routes.filter(r => r.isRealRoad).length} / {routes.length}</span>
+        </div>
+      )}
+        </>
+      ) : (
+        <>
       {routes.length > 0 && (
         <div className="p-2.5 bg-muted/40 border rounded-xl space-y-1">
           <div className="flex items-center justify-between text-xs">
@@ -318,6 +387,8 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             )}
           </div>
         </div>
+      )}
+        </>
       )}
 
       {/* Route List Header & Date-grouped Routes */}
@@ -428,6 +499,8 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             onSelect={onSetSelectedRouteId}
             onHover={onSetHoveredRouteId}
             onOpenTable={onOpenSummaryTable}
+            expanded={routeListExpanded}
+            rich={compact}
           />
         </div>
     </div>

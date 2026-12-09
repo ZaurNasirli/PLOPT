@@ -82,7 +82,7 @@ export const StoreDrawer: React.FC<{
               const was = view.originalDays.includes(d);
               return (
                 <button key={d} type="button" onClick={() => toggleDay(d)} aria-pressed={on}
-                  className={cn('h-9 rounded-lg border text-[12px] font-bold cursor-pointer relative', on ? 'bg-brand-600 border-brand-600 text-white' : 'bg-ink-0 border-ink-200 text-ink-600 hover:border-brand-400')}>
+                  className={cn('h-9 rounded-lg border text-[12px] font-bold cursor-pointer relative', on ? 'bg-brand-600 border-brand-600 text-brand-ink' : 'bg-ink-0 border-ink-200 text-ink-600 hover:border-brand-400')}>
                   {dayShort(d)}
                   {was && <span className={cn('absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full', on ? 'bg-white' : 'bg-ink-400')} />}
                 </button>

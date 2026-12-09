@@ -36,6 +36,12 @@
   --color-input: hsl(220 14% 86%);
   --color-ring: hsl(212 90% 46%);
   --color-warning: hsl(35 92% 48%);
+  /* used by the «Ведомость» layout: display font, dark top navigation */
+  --font-display: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --color-nav: hsl(222 24% 14%);
+  --color-nav-foreground: hsl(210 24% 94%);
+  --color-nav-muted: hsl(218 15% 66%);
+  --color-nav-active: hsl(212 92% 56%);
 }
 
 .dark {
@@ -60,6 +66,176 @@
   --color-input: hsl(222 16% 26%);
   --color-ring: hsl(212 92% 56%);
   --color-warning: hsl(35 92% 52%);
+}
+
+/* ================================================================
+ * Alternative designs, switched by <html data-design="…"> (the «Дизайн» button).
+ * The classic look above stays the default. Light: html:not(.dark)[…], dark: html.dark[…],
+ * so each block beats both :root and .dark.
+ * ================================================================ */
+
+/* «Ночная смена»: navy surfaces, one amber accent, Geologica */
+html[data-design="night"] {
+  --font-sans: "Geologica Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+html:not(.dark)[data-design="night"] {
+  --color-primary: hsl(28 84% 36%);
+  --color-accent: hsl(30 40% 92%);
+  --color-ring: hsl(28 84% 36%);
+  --night-amber-soft: hsl(28 84% 36% / 0.12);
+  --night-float-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+html.dark[data-design="night"] {
+  --color-background: #0F1B2E;
+  --color-foreground: #E8EEF5;
+  --color-card: #16253C;
+  --color-card-foreground: #E8EEF5;
+  --color-popover: #1A2B45;
+  --color-popover-foreground: #E8EEF5;
+  --color-primary: #F0A63A;
+  --color-primary-foreground: #1A1205;
+  --color-secondary: #1D2E49;
+  --color-secondary-foreground: #E8EEF5;
+  --color-muted: #1D2E49;
+  --color-muted-foreground: #A3B3C6;
+  --color-accent: #24375A;
+  --color-accent-foreground: #E8EEF5;
+  --color-destructive: #E5484D;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #2A3F5E;
+  --color-input: #2A3F5E;
+  --color-ring: #F0A63A;
+  --color-warning: #F0A63A;
+  --night-amber-soft: rgba(240, 166, 58, 0.14);
+  --night-float-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+/* floating panels of the night layout (top bars, side panel, map panels, route ribbon) */
+.night-float {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  box-shadow: var(--night-float-shadow);
+}
+/* night map: OSM tiles turned navy in dark mode; routes, markers and popups keep their colours */
+html.dark[data-design="night"] .map-night .leaflet-container {
+  background: #0C1626;
+}
+html.dark[data-design="night"] .map-night .leaflet-tile {
+  filter: invert(1) hue-rotate(180deg) brightness(1.15) contrast(0.85) saturate(0.6) url(#night-map-tint);
+}
+html.dark[data-design="night"] .leaflet-control-attribution {
+  background: rgba(15, 27, 46, 0.78) !important;
+  color: #8FA2B8 !important;
+}
+html.dark[data-design="night"] .leaflet-control-attribution a {
+  color: #F0A63A !important;
+}
+
+/* «Каспий»: calm light workbench, one teal accent, Onest */
+html[data-design="caspian"] {
+  --font-sans: "Onest Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+}
+html:not(.dark)[data-design="caspian"] {
+  --color-background: #F2F4F5;
+  --color-foreground: #16212A;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #16212A;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #16212A;
+  --color-primary: #0B6B75;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #EEF2F3;
+  --color-secondary-foreground: #16212A;
+  --color-muted: #EEF2F3;
+  --color-muted-foreground: #5A6771;
+  --color-accent: #E0F0F1;
+  --color-accent-foreground: #075059;
+  --color-destructive: #C62828;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #DDE3E7;
+  --color-input: #DDE3E7;
+  --color-ring: #0B6B75;
+  --color-warning: #B26A00;
+}
+html.dark[data-design="caspian"] {
+  --color-background: #111619;
+  --color-foreground: #E6ECEF;
+  --color-card: #182026;
+  --color-card-foreground: #E6ECEF;
+  --color-popover: #1C252C;
+  --color-popover-foreground: #E6ECEF;
+  --color-primary: #3FB3BE;
+  --color-primary-foreground: #06262A;
+  --color-secondary: #212B32;
+  --color-secondary-foreground: #E6ECEF;
+  --color-muted: #212B32;
+  --color-muted-foreground: #9AA8B2;
+  --color-accent: #173A3F;
+  --color-accent-foreground: #BFE6EA;
+  --color-destructive: #EF5350;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #2A363F;
+  --color-input: #2A363F;
+  --color-ring: #3FB3BE;
+  --color-warning: #F0A63A;
+}
+
+/* «Ведомость»: a printed report, white paper, one garnet accent, Golos Text + Unbounded headings */
+html[data-design="vedomost"] {
+  --font-sans: "Golos Text Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display: "Unbounded Variable", "Golos Text Variable", ui-sans-serif, system-ui, sans-serif;
+}
+html:not(.dark)[data-design="vedomost"] {
+  --color-background: #F6F7F9;
+  --color-foreground: #1D2129;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #1D2129;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #1D2129;
+  --color-primary: #A3173F;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #F3F4F6;
+  --color-secondary-foreground: #1D2129;
+  --color-muted: #F3F4F6;
+  --color-muted-foreground: #5D6370;
+  --color-accent: #F7E3E9;
+  --color-accent-foreground: #7E0F2F;
+  --color-destructive: #D14343;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #E9EBEF;
+  --color-input: #DCDFE5;
+  --color-ring: #A3173F;
+  --color-warning: #B26A00;
+  --color-nav: #1D2129;
+  --color-nav-foreground: #E8EAEE;
+  --color-nav-muted: #A0A6B2;
+  --color-nav-active: #E0466F;
+}
+html.dark[data-design="vedomost"] {
+  --color-background: #14161B;
+  --color-foreground: #E8EAEE;
+  --color-card: #1B1E25;
+  --color-card-foreground: #E8EAEE;
+  --color-popover: #20242C;
+  --color-popover-foreground: #E8EAEE;
+  --color-primary: #E0466F;
+  --color-primary-foreground: #1D0710;
+  --color-secondary: #23272F;
+  --color-secondary-foreground: #E8EAEE;
+  --color-muted: #23272F;
+  --color-muted-foreground: #A0A6B2;
+  --color-accent: #3A1622;
+  --color-accent-foreground: #F5B8C9;
+  --color-destructive: #F26B6B;
+  --color-destructive-foreground: #1D0710;
+  --color-border: #2C313B;
+  --color-input: #343A45;
+  --color-ring: #E0466F;
+  --color-warning: #F0A63A;
+  --color-nav: #0E1014;
+  --color-nav-foreground: #E8EAEE;
+  --color-nav-muted: #A0A6B2;
+  --color-nav-active: #E0466F;
 }
 
 @layer base {

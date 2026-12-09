@@ -2,6 +2,7 @@ import React from 'react';
 import { RouteInsight, RouteStatus, statusIcon, statusTone } from '../../services/routeInsights';
 import { useTranslation } from '../../i18n/I18nContext';
 import { cn } from '../../lib/utils';
+import { useDesign } from '../../design/design';
 
 export type RouteListSort = 'num' | 'km' | 'load' | 'low';
 export type RouteListFilter = 'all' | 'attention';
@@ -51,9 +52,40 @@ export const StatusPill: React.FC<{ status: RouteStatus; className?: string }> =
   );
 };
 
-export const LoadBar: React.FC<{ pct: number | null; className?: string }> = ({ pct, className }) => {
+/** Dark or light text, whichever reads better on the route colour */
+export function inkOn(hex: string, darkInk = '#16212A'): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return darkInk;
+  const n = parseInt(m[1], 16);
+  const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return L > 0.22 ? darkInk : '#FFFFFF';
+}
+
+/** Short label for the route badge: the number at the end of its name, otherwise its place in the list */
+export function routeBadge(name: string, fallback: number): string {
+  const m = /(\d+)\s*$/.exec(name || '');
+  return m ? m[1] : String(fallback);
+}
+
+/** Route number on a square of the route colour */
+export const RouteBadge: React.FC<{ color: string; label: string; className?: string }> = ({ color, label, className }) => (
+  <span className={cn('inline-grid place-items-center min-w-[24px] h-6 px-1 rounded-md text-[12px] font-bold tabular-nums shrink-0', className)}
+    style={{ backgroundColor: color, color: inkOn(color) }}>{label}</span>
+);
+
+/** Load bar. The colour follows the route status (it already knows the overload tolerance from the settings). */
+export const LoadBar: React.FC<{ pct: number | null; status?: RouteStatus; className?: string }> = ({ pct, status, className }) => {
+  const design = useDesign();
   if (pct === null) return <span className={cn('text-[12px] text-muted-foreground', className)}>—</span>;
-  const color = pct > 103 ? 'bg-rose-500' : pct < 45 ? 'bg-amber-500' : 'bg-emerald-600 dark:bg-emerald-500';
+  const state = status ?? (pct > 103 ? 'over' : pct < 45 ? 'low' : 'ok');
+  // «Каспий» and «Ведомость» paint a normal load in their accent; the classic look and «Ночная смена» keep green
+  const tokens = design === 'caspian' || design === 'vedomost';
+  const color = state === 'over'
+    ? (tokens ? 'bg-destructive' : 'bg-rose-500')
+    : state === 'low'
+      ? (tokens ? 'bg-warning' : 'bg-amber-500')
+      : (tokens ? 'bg-primary' : 'bg-emerald-600 dark:bg-emerald-500');
   return (
     <span className={cn('inline-flex items-center gap-1.5 min-w-0', className)}>
       <span className="relative h-2 w-full min-w-[44px] rounded-full bg-muted overflow-hidden">

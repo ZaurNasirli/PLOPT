@@ -13,6 +13,19 @@ import { WAREHOUSE_LOCATION } from '../../mockData';
 // Helper for rounding up numbers
 const roundUp = (val: number): number => Math.ceil(val);
 
+/** Keeps the map filling its box when the box changes size (side panel resized, layout switched) */
+function SizeKeeper() {
+  const map = useMap();
+  useEffect(() => {
+    const el = map.getContainer();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [map]);
+  return null;
+}
+
 function StreetClickHandler({
   isActive,
   onMapClickStreet
@@ -344,6 +357,12 @@ function MapEventsHandler({
 }
 
 export interface MapViewProps {
+  /** design-specific look of the depot and of stores without a route */
+  markerTheme?: { depotFill: string; depotStroke: string; unassignedBg: string; unassignedBorder: string; unassignedText: string };
+  /** distance of the mode banners from the top of the map, px */
+  bannerTop?: number;
+  /** «Ночная смена»: OSM tiles tinted navy in dark mode (routes and markers keep their colours) */
+  nightMap?: boolean;
   orders: Order[];
   routes: Route[];
   selectedOrderIds: string[];
@@ -400,6 +419,9 @@ export interface MapViewProps {
 }
 
 export function MapView({ 
+  markerTheme,
+  bannerTop = 16,
+  nightMap = false,
   orders, 
   routes, 
   selectedOrderIds, 
@@ -476,9 +498,19 @@ export function MapView({
   return (
     <div 
       ref={mapContainerRef}
-      className="w-full h-full relative" 
+      className={cn("w-full h-full relative", nightMap && "map-night")}
       onClick={handleMapClick}
     >
+      {nightMap && (
+        /* navy tint for the night map (used by the .map-night tile filter in index.css) */
+        <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+          <filter id="night-map-tint" colorInterpolationFilters="sRGB" x="0" y="0" width="1" height="1">
+            <feFlood floodColor="#1E3A66" result="navy" />
+            <feBlend in="navy" in2="SourceGraphic" mode="color" result="tinted" />
+            <feComposite in="tinted" in2="SourceGraphic" operator="arithmetic" k2="0.6" k3="0.4" />
+          </filter>
+        </svg>
+      )}
       <MapContainer 
         center={[WAREHOUSE_LOCATION.lat, WAREHOUSE_LOCATION.lng]} 
         zoom={12} 
@@ -491,6 +523,7 @@ export function MapView({
           attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
         />
         
+        <SizeKeeper />
         <LassoHandler onSelect={(ids) => onToggleOrder(ids)} orders={orders} />
         <MapEventsHandler 
           onCreateRoute={onCreateRoute} 
@@ -643,7 +676,9 @@ export function MapView({
         <CircleMarker 
           center={[WAREHOUSE_LOCATION.lat, WAREHOUSE_LOCATION.lng]} 
           radius={8}
-          pathOptions={{ fillColor: 'red', color: 'white', weight: 2, fillOpacity: 1 }}
+          pathOptions={markerTheme
+            ? { fillColor: markerTheme.depotFill, color: markerTheme.depotStroke, weight: 3, fillOpacity: 1 }
+            : { fillColor: 'red', color: 'white', weight: 2, fillOpacity: 1 }}
         >
           <Popup>Склад (Баку)</Popup>
         </CircleMarker>
@@ -684,6 +719,7 @@ export function MapView({
           }
           
           let color = '#3b82f6'; // Blue default for unassigned stores
+          const themedUnassigned = Boolean(markerTheme) && !allSelected && !someSelected && !(isHighlighted && activeRoute) && !storeRoute && !isInRoute;
           if (allSelected) color = '#10b981'; // Green
           else if (someSelected) color = '#8b5cf6'; // Purple (partial)
           else if (isHighlighted && activeRoute) color = activeRoute.color;
@@ -742,6 +778,12 @@ export function MapView({
           const matchingStreet = streetHighlights.find(s => s.isVisible !== false && s.orderIds?.some(id => storeOrders.some(o => o.id === id)));
 
           let markerBorder = isHighlighted ? '3px solid white' : '2px solid white';
+          let markerText = 'white';
+          if (themedUnassigned && markerTheme) {
+            color = markerTheme.unassignedBg;
+            markerBorder = `2px solid ${markerTheme.unassignedBorder}`;
+            markerText = markerTheme.unassignedText;
+          }
           let markerBoxShadow = '0 3px 6px rgba(0,0,0,0.3)';
           let extraStyle = '';
           if (isBrushedStore) {
@@ -776,7 +818,7 @@ export function MapView({
               align-items: center;
               justify-content: center;
               gap: 3.5px;
-              color: white;
+              color: ${markerText};
               font-size: ${isHighlighted ? '11px' : '10px'};
               font-weight: 700;
               box-shadow: ${markerBoxShadow};
@@ -890,7 +932,8 @@ export function MapView({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-red-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium max-w-[calc(100%-24px)]"
+            style={{ top: bannerTop }}
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-red-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium max-w-[calc(100%-24px)]"
           >
             <span className="relative flex h-2.5 w-2.5 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
@@ -921,7 +964,8 @@ export function MapView({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-sky-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium"
+            style={{ top: bannerTop }}
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-sky-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium"
           >
             <div className="flex items-center gap-2">
               <span className="relative flex h-2.5 w-2.5">
@@ -952,7 +996,8 @@ export function MapView({
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="absolute top-4 left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-cyan-500/40 shadow-xl rounded-2xl px-4 py-2 flex flex-wrap items-center gap-3 text-xs font-medium"
+            style={{ top: bannerTop }}
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-cyan-500/40 shadow-xl rounded-2xl px-4 py-2 flex flex-wrap items-center gap-3 text-xs font-medium"
           >
             <div className="flex items-center gap-2">
               <Paintbrush size={14} className="text-cyan-500" />
