@@ -227,7 +227,34 @@ export const SeverityDot: React.FC<{ severity: 'error' | 'warning' | 'info' }> =
 );
 
 /** Colour for a party name (stable, from a fixed palette that reads well in both skins) */
-const PARTY_COLORS = ['#2563eb', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d', '#dc2626', '#4f46e5', '#0d9488', '#ca8a04', '#9333ea'];
+/**
+ * Bright, clearly different colours that stay visible as map pins on OSM tiles (no pale or park-like
+ * greens among the first ones). Light ones (yellow, lime, cyan…) take dark text: see inkOn().
+ */
+export const PARTY_COLORS = [
+  '#1f6fff', // blue
+  '#ff2d55', // red
+  '#ff9500', // orange
+  '#8e3dff', // violet
+  '#00c2e0', // cyan
+  '#ff2bd6', // magenta
+  '#ffd000', // yellow
+  '#00c853', // green
+  '#8d5524', // brown
+  '#0b2e8a', // navy
+  '#a6e000', // lime
+  '#00897b', // teal
+];
+/** Readable text on a coloured badge: white on dark colours, near-black on light ones */
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return '#fff';
+  const n = parseInt(m[1], 16);
+  const lin = (c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  const lum = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  // contrast with white vs with #0f172a (luminance ≈ 0.0089): take the stronger one
+  return 1.05 / (lum + 0.05) >= (lum + 0.05) / 0.0589 ? '#fff' : '#0f172a';
+}
 export function partyColor(party: string, allParties: string[]): string {
   const i = allParties.indexOf(party);
   if (i >= 0) return PARTY_COLORS[i % PARTY_COLORS.length];

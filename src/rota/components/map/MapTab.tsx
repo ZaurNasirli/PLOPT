@@ -17,14 +17,15 @@ import type { PlanChecker } from '../../state/checks';
 import type { MoveRequest } from '../../state/actions';
 import { nameKey } from '../../core/names';
 import { onDay } from '../../state/views';
-import { IconBtn, partyColor, ToggleChip } from '../ui';
+import { IconBtn, inkOn, partyColor, ToggleChip } from '../ui';
 import { checkText } from '../checkText';
 
 export type ColorBy = 'day' | 'party' | 'segment';
+/** Bright and clearly different, so the pins read on the map; no green (it gets lost in the parks) */
 export const DAY_COLORS: Record<Weekday, string> = {
-  Пн: '#2563eb', Вт: '#059669', Ср: '#d97706', Чт: '#7c3aed', Пт: '#db2777', Сб: '#0891b2', Вс: '#64748b',
+  Пн: '#1f6fff', Вт: '#ff2d55', Ср: '#ff9500', Чт: '#8e3dff', Пт: '#ff2bd6', Сб: '#00c2e0', Вс: '#5b6b82',
 };
-const SEGMENT_COLORS = ['#0ea5e9', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6', '#14b8a6', '#f97316', '#84cc16'];
+const SEGMENT_COLORS = ['#00b4ff', '#ff9500', '#ff2d55', '#8e3dff', '#00c853', '#ff2bd6', '#ffd000', '#0b2e8a'];
 const TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '&copy; OpenStreetMap';
 const DRAG_MIME = 'application/x-rota-store-day';
@@ -34,12 +35,42 @@ function segmentColor(seg: string, all: string[]): string {
   return SEGMENT_COLORS[(i >= 0 ? i : 0) % SEGMENT_COLORS.length];
 }
 
-/** Pin: a ring split by the shipment days, or a single colour */
+/** A single colour, or a pie of colours by weight */
+function pieBackground(parts: Array<[string, number]>): string {
+  const total = parts.reduce((s, [, w]) => s + w, 0);
+  if (parts.length <= 1 || total <= 0) return parts[0]?.[0] ?? '#94a3b8';
+  let from = 0;
+  return `conic-gradient(${parts.map(([c, w]) => { const a = from; from += (w / total) * 360; return `${c} ${a}deg ${from}deg`; }).join(',')})`;
+}
+
+/** dark outline and shadow around pins and clusters, so they stand out on light and green tiles */
+const PIN_EDGE = '0 0 0 1.5px rgba(15,23,42,.9),0 1px 4px 1px rgba(15,23,42,.35)';
+
+/** Pin: a ring split by the shipment days, or a single colour; `size` includes the white rim */
 function pinHtml(colors: string[], size: number, ring = false): string {
-  const bg = colors.length <= 1
-    ? colors[0] ?? '#94a3b8'
-    : `conic-gradient(${colors.map((c, k) => `${c} ${(k * 360) / colors.length}deg ${((k + 1) * 360) / colors.length}deg`).join(',')})`;
-  return `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${bg};border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.45)${ring ? ',0 0 0 4px rgba(37,99,235,.45)' : ''}"></div>`;
+  const bg = pieBackground(colors.map(c => [c, 1]));
+  return `<div style="width:${size}px;height:${size}px;box-sizing:border-box;border-radius:50%;background:${bg};border:2px solid #fff;box-shadow:${PIN_EDGE}${ring ? ',0 0 0 5px rgba(37,99,235,.55)' : ''}"></div>`;
+}
+
+const pinIcon = (colors: string[], size: number, ring = false) =>
+  L.divIcon({ html: pinHtml(colors, size, ring), className: '', iconSize: [size, size], iconAnchor: [size / 2, size / 2] });
+
+/** colours of each pin on the big map, for the cluster icons */
+const pinColors = new WeakMap<L.Marker, string[]>();
+
+/** Cluster: the number of stores on white, in a ring of the colours of its pins */
+function clusterIcon(cluster: L.MarkerCluster): L.DivIcon {
+  const share = new Map<string, number>();
+  for (const m of cluster.getAllChildMarkers()) {
+    const cols = pinColors.get(m) ?? [];
+    for (const c of cols) share.set(c, (share.get(c) ?? 0) + 1 / cols.length);
+  }
+  const n = cluster.getChildCount();
+  const size = n < 10 ? 32 : n < 50 ? 38 : 46;
+  const inner = size - 14;
+  const html = `<div style="width:${size}px;height:${size}px;border-radius:50%;background:${pieBackground([...share])};box-shadow:${PIN_EDGE};display:flex;align-items:center;justify-content:center">`
+    + `<span style="width:${inner}px;height:${inner}px;border-radius:50%;background:#fff;color:#0f172a;font:700 ${n < 100 ? 12 : 11}px/1 system-ui,sans-serif;display:flex;align-items:center;justify-content:center">${n}</span></div>`;
+  return L.divIcon({ html, className: '', iconSize: [size, size] });
 }
 
 function pointInPolygon(lat: number, lng: number, poly: L.LatLng[]): boolean {
@@ -55,17 +86,19 @@ const withCoords = (v: StoreView) => v.lat !== null && v.lng !== null;
 
 /**
  * Sizes of the mini maps, smallest first: at most `cols` maps in a row (fewer when a map would get
- * narrower than MINI_MIN_WIDTH) and the map height in px. Index 1 is the size the maps always had.
+ * narrower than MINI_MIN_WIDTH), the map height and the pin size in px. Index 1 is the size the maps always had.
  */
 const MINI_SIZES = [
-  { cols: 7, h: 160 },
-  { cols: 7, h: 224 },
-  { cols: 5, h: 280 },
-  { cols: 4, h: 340 },
-  { cols: 3, h: 420 },
-  { cols: 2, h: 500 },
-  { cols: 1, h: 600 },
+  { cols: 7, h: 160, pin: 13 },
+  { cols: 7, h: 224, pin: 15 },
+  { cols: 5, h: 280, pin: 16 },
+  { cols: 4, h: 340, pin: 17 },
+  { cols: 3, h: 420, pin: 18 },
+  { cols: 2, h: 500, pin: 19 },
+  { cols: 1, h: 600, pin: 20 },
 ] as const;
+/** pin size on the big map */
+const BIG_PIN = 20;
 const MINI_DEFAULT = 1;
 const MINI_MIN_WIDTH = 140;
 const MINI_GAP = 8;
@@ -161,7 +194,7 @@ const Legend: React.FC<{ items: Array<{ label: string; color: string }> }> = ({ 
       <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-[11.5px] text-ink-800">
         {items.map(i => (
           <li key={i.label} className="flex items-center gap-1.5 min-w-0">
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: i.color }} />
+            <span className="w-3.5 h-3.5 rounded-full shrink-0 border-2 border-white" style={{ backgroundColor: i.color, boxShadow: '0 0 0 1px rgba(15,23,42,.9)' }} />
             <span className="truncate">{(ALL_WEEKDAYS as string[]).includes(i.label) ? dayShort(i.label as Weekday) : i.label}</span>
           </li>
         ))}
@@ -202,7 +235,7 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
     if (!box.current) return;
     const m = L.map(box.current, { zoomControl: true, attributionControl: true }).setView([40.4, 49.87], 10);
     L.tileLayer(TILE_URL, { attribution: TILE_ATTR, maxZoom: 19 }).addTo(m);
-    cluster.current = L.markerClusterGroup({ maxClusterRadius: 38, disableClusteringAtZoom: 15, showCoverageOnHover: false });
+    cluster.current = L.markerClusterGroup({ maxClusterRadius: 38, disableClusteringAtZoom: 15, showCoverageOnHover: false, iconCreateFunction: clusterIcon });
     m.addLayer(cluster.current);
     lasso.current = L.lasso(m, { intersect: true });
     m.on('lasso.finished', (e: L.LeafletEvent) => {
@@ -230,8 +263,10 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
     const markers: L.Marker[] = [];
     for (const v of views) {
       if (!withCoords(v)) continue;
-      const mk = L.marker([v.lat!, v.lng!], { icon: L.divIcon({ html: pinHtml(colorsOf(v), 14), className: '', iconSize: [18, 18], iconAnchor: [9, 9] }) });
-      mk.bindTooltip(tooltipHtml(v, dayShort), { direction: 'top', offset: [0, -8] });
+      const colors = colorsOf(v);
+      const mk = L.marker([v.lat!, v.lng!], { icon: pinIcon(colors, BIG_PIN) });
+      pinColors.set(mk, colors);
+      mk.bindTooltip(tooltipHtml(v, dayShort), { direction: 'top', offset: [0, -BIG_PIN / 2] });
       mk.on('click', () => onOpen(v.storeCode));
       mk.on('mouseover', () => onHover(v.storeCode));
       mk.on('mouseout', () => onHover(null));
@@ -252,7 +287,7 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
     highlight.current?.remove();
     highlight.current = null;
     const v = hovered ? views.find(x => x.storeCode === hovered) : null;
-    if (v && withCoords(v)) highlight.current = L.circleMarker([v.lat!, v.lng!], { radius: 13, color: '#2563eb', weight: 3, fillOpacity: 0.1, interactive: false }).addTo(map);
+    if (v && withCoords(v)) highlight.current = L.circleMarker([v.lat!, v.lng!], { radius: BIG_PIN / 2 + 5, color: '#2563eb', weight: 3, fillOpacity: 0.1, interactive: false }).addTo(map);
   }, [map, hovered, views]);
 
   // stores picked in the conflicts panel
@@ -280,7 +315,7 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
 
 const MiniMaps: React.FC<MapProps & { size: number }> = ({ size, ...props }) => {
   const { views, workingDays } = props;
-  const { cols, h } = MINI_SIZES[size] ?? MINI_SIZES[MINI_DEFAULT];
+  const { cols, h, pin } = MINI_SIZES[size] ?? MINI_SIZES[MINI_DEFAULT];
   // at most `cols` in a row; on a narrow screen fewer, so a map does not get thinner than MINI_MIN_WIDTH
   const gridColumns = `repeat(auto-fill, minmax(max(${MINI_MIN_WIDTH}px, calc((100% - ${(cols - 1) * MINI_GAP}px) / ${cols})), 1fr))`;
   const { t, f } = useRotaI18n();
@@ -306,7 +341,7 @@ const MiniMaps: React.FC<MapProps & { size: number }> = ({ size, ...props }) => 
       <p className="px-4 pt-2 text-[11.5px] text-ink-500">{t.mapv.dragHint}</p>
       <div className="grid p-3" style={{ gridTemplateColumns: gridColumns, gap: MINI_GAP }}>
         {days.map(d => (
-          <MiniMap key={d} day={d} working={workingDays.includes(d)} {...props} bounds={bounds} register={register} height={h} />
+          <MiniMap key={d} day={d} working={workingDays.includes(d)} {...props} bounds={bounds} register={register} height={h} pin={pin} />
         ))}
       </div>
       <StoreList {...props} />
@@ -315,8 +350,8 @@ const MiniMaps: React.FC<MapProps & { size: number }> = ({ size, ...props }) => 
   );
 };
 
-const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.LatLngBounds | null; register: (d: Weekday, m: L.Map | null) => void; height: number }> = ({
-  day, working, views, colorsOf, onOpen, onHover, onMove, hovered, bounds, register, height,
+const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.LatLngBounds | null; register: (d: Weekday, m: L.Map | null) => void; height: number; pin: number }> = ({
+  day, working, views, colorsOf, onOpen, onHover, onMove, hovered, bounds, register, height, pin,
 }) => {
   const { t, f, dayShort, m3 } = useRotaI18n();
   const box = useRef<HTMLDivElement>(null);
@@ -348,8 +383,9 @@ const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.L
     layer.current.clearLayers();
     for (const v of list) {
       if (!withCoords(v)) continue;
-      const mk = L.marker([v.lat!, v.lng!], { icon: L.divIcon({ html: pinHtml(colorsOf(v, day), hovered === v.storeCode ? 14 : 10, hovered === v.storeCode), className: '', iconSize: [14, 14], iconAnchor: [7, 7] }) });
-      mk.bindTooltip(tooltipHtml(v, dayShort), { direction: 'top' });
+      const hot = hovered === v.storeCode;
+      const mk = L.marker([v.lat!, v.lng!], { icon: pinIcon(colorsOf(v, day), hot ? pin + 4 : pin, hot), zIndexOffset: hot ? 1000 : 0 });
+      mk.bindTooltip(tooltipHtml(v, dayShort), { direction: 'top', offset: [0, -pin / 2] });
       mk.on('click', () => onOpen(v.storeCode));
       mk.on('mouseover', () => onHover(v.storeCode));
       mk.on('mouseout', () => onHover(null));
@@ -365,7 +401,7 @@ const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.L
       mk.addTo(layer.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, list, colorsOf, hovered]);
+  }, [map, list, colorsOf, hovered, pin]);
 
   const vol = list.reduce((s, v) => s + onDay(v, day), 0);
   return (
@@ -436,7 +472,7 @@ const StoreList: React.FC<MapProps> = ({ views, parties, checker, hovered, onHov
                   {v.currentDays.map(d => (
                     <span key={d} draggable
                       onDragStart={e => { e.dataTransfer.setData(DRAG_MIME, JSON.stringify({ code: v.storeCode, day: d })); e.dataTransfer.setData('text/plain', v.storeCode); }}
-                      className="px-1.5 rounded text-[11px] font-bold text-white cursor-grab" style={{ backgroundColor: DAY_COLORS[d] }}>
+                      className="px-1.5 rounded text-[11px] font-bold cursor-grab" style={{ backgroundColor: DAY_COLORS[d], color: inkOn(DAY_COLORS[d]) }}>
                       {dayShort(d)}
                     </span>
                   ))}

@@ -12,7 +12,7 @@ import { ALL_WEEKDAYS, StoreView, Weekday } from '../../types';
 import type { PlanChecker, StoreIssue } from '../../state/checks';
 import { nameKey } from '../../core/names';
 import { onDay } from '../../state/views';
-import { partyColor, ToggleChip } from '../ui';
+import { inkOn, partyColor, ToggleChip } from '../ui';
 import { checkText } from '../checkText';
 
 export interface CardKey {
@@ -270,7 +270,7 @@ const Card = memo(function Card({ v, day, parties, issues, locked, selected, foc
       </div>
       <div className="text-ink-500 truncate mt-0.5">{v.region} · {v.segment} · {v.storeFormat}</div>
       <div className="flex items-center gap-1 mt-0.5">
-        <span className="px-1 rounded text-[10.5px] font-semibold text-white truncate max-w-[60%]" style={{ backgroundColor: color }} title={v.currentParty}>{v.currentParty}</span>
+        <span className="px-1 rounded text-[10.5px] font-semibold truncate max-w-[60%]" style={{ backgroundColor: color, color: inkOn(color) }} title={v.currentParty}>{v.currentParty}</span>
         {v.partyChanged && <span className="text-[10px] text-brand-700 font-bold">↑</span>}
         <span className="ml-auto tabular-nums text-ink-700">{m3(onDay(v, day))} {t.units.m3}</span>
       </div>
