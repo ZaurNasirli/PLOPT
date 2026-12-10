@@ -69,8 +69,8 @@ export const ru = {
     shown: 'Показано {shown} из {total}',
     any: 'Все',
     selectedN: '{n} выбрано',
-    prev: '{label}: предыдущий (←)',
-    next: '{label}: следующий (→)',
+    prev: '{label}: предыдущее значение (←)',
+    next: '{label}: следующее значение (→)',
   },
   empty: {
     title: 'Магазины не загружены',
