@@ -3,7 +3,7 @@
  * so both skins (PL/OPT and LogistikPro) apply to them.
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useRotaI18n } from '../i18n';
 
@@ -90,7 +90,9 @@ export const MultiSelect: React.FC<{
   selected: string[];
   onChange: (v: string[]) => void;
   render?: (v: string) => React.ReactNode;
-}> = ({ label, options, selected, onChange, render }) => {
+  /** square sides, to sit between the ‹ › buttons of StepArrows */
+  attached?: boolean;
+}> = ({ label, options, selected, onChange, render, attached }) => {
   const { t, f } = useRotaI18n();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -113,14 +115,18 @@ export const MultiSelect: React.FC<{
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(o => !o)}
+        title={selected.length === 1 ? `${label}: ${selected[0]}` : undefined}
         className={cn(
           'h-8 px-2.5 rounded-lg border text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors',
-          active ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-ink-200 bg-ink-0 text-ink-700 hover:border-ink-300'
+          active ? 'border-brand-500 bg-brand-50 text-brand-800' : 'border-ink-200 bg-ink-0 text-ink-700 hover:border-ink-300',
+          attached && 'rounded-none relative focus-visible:z-10',
+          attached && active && 'z-[1]'
         )}
       >
         {label}
-        <span className={cn('px-1.5 rounded-full text-[11px] tabular-nums', active ? 'bg-brand-600 text-brand-ink' : 'bg-ink-100 text-ink-600')}>
-          {active ? selected.length : t.filters.any}
+        {/* one value picked: its name, so stepping with ‹ › shows where you are */}
+        <span className={cn('px-1.5 rounded-full text-[11px] tabular-nums', active ? 'bg-brand-600 text-brand-ink' : 'bg-ink-100 text-ink-600', selected.length === 1 && 'max-w-40 truncate')}>
+          {!active ? t.filters.any : selected.length === 1 ? (render ? render(selected[0]) : selected[0]) : selected.length}
         </span>
         <ChevronDown size={13} className={cn('transition-transform', open && 'rotate-180')} />
       </button>
@@ -145,6 +151,53 @@ export const MultiSelect: React.FC<{
           {active && <div className="px-1.5 pt-1.5 text-[11px] text-ink-500">{f(t.filters.selectedN, { n: selected.length })}</div>}
         </div>
       )}
+    </div>
+  );
+};
+
+/**
+ * ‹ [filter] › — steps a filter to the neighbouring value. ← / → do the same while the filter or
+ * one of its arrows has focus (not inside an open list, where the keys belong to the checkboxes).
+ */
+export const StepArrows: React.FC<{
+  label: string;
+  disabled?: boolean;
+  onStep: (dir: 1 | -1) => void;
+  children: React.ReactNode;
+}> = ({ label, disabled, onStep, children }) => {
+  const { t, f } = useRotaI18n();
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    if ((e.target as HTMLElement).tagName === 'INPUT') return;
+    e.preventDefault();
+    onStep(e.key === 'ArrowRight' ? 1 : -1);
+  };
+  const arrow = (dir: 1 | -1) => {
+    const text = f(dir === 1 ? t.filters.next : t.filters.prev, { label });
+    return (
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => onStep(dir)}
+        title={text}
+        aria-label={text}
+        className={cn(
+          'h-8 w-6 shrink-0 inline-flex items-center justify-center border border-ink-200 bg-ink-0 text-ink-500 relative',
+          'hover:text-brand-700 hover:border-brand-400 hover:z-10 focus-visible:z-10 cursor-pointer transition-colors',
+          'disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-ink-500 disabled:hover:border-ink-200',
+          dir === -1 ? 'rounded-l-lg -mr-px' : 'rounded-r-lg -ml-px'
+        )}
+      >
+        {dir === -1 ? <ChevronLeft size={14} /> : <ChevronRight size={14} />}
+      </button>
+    );
+  };
+  return (
+    <div role="group" aria-label={label} className="inline-flex items-stretch" onKeyDown={onKeyDown}>
+      {arrow(-1)}
+      {children}
+      {arrow(1)}
     </div>
   );
 };

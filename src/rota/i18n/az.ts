@@ -70,6 +70,8 @@ export const az: RotaDict = {
     shown: '{total}-dən {shown} göstərilir',
     any: 'Hamısı',
     selectedN: '{n} seçilib',
+    prev: '{label}: əvvəlki (←)',
+    next: '{label}: növbəti (→)',
   },
   empty: {
     title: 'Mağazalar yüklənməyib',
@@ -618,6 +620,9 @@ export const az: RotaDict = {
     perDay: 'm³/gün',
     storesOnDay: '{n} mağ.',
     showMore: 'Daha {n} göstər',
+    size: 'Xəritə ölçüsü',
+    smaller: 'Xəritələri kiçilt',
+    larger: 'Xəritələri böyüt',
   },
   scen: {
     title: 'Ssenarilər',

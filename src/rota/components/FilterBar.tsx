@@ -1,9 +1,10 @@
 import React from 'react';
 import { Search, X } from 'lucide-react';
+import { cn } from '../../lib/utils';
 import { useRotaI18n } from '../i18n';
 import { ALL_WEEKDAYS, Weekday } from '../types';
-import { RotaFilters, EMPTY_FILTERS, filtersActive } from '../state/views';
-import { MultiSelect, ToggleChip } from './ui';
+import { RotaFilters, EMPTY_FILTERS, filtersActive, stepChoice } from '../state/views';
+import { MultiSelect, StepArrows, ToggleChip } from './ui';
 
 export interface FilterOptions {
   regions: string[];
@@ -22,6 +23,10 @@ export const FilterBar: React.FC<{
 }> = ({ filters, options, shown, total, onChange }) => {
   const { t, f, dayShort, int } = useRotaI18n();
   const set = (patch: Partial<RotaFilters>) => onChange({ ...filters, ...patch });
+  const stepDay = (dir: 1 | -1) => {
+    const next = stepChoice(ALL_WEEKDAYS, filters.day === 'all' ? [] : [filters.day], dir);
+    set({ day: (next[0] as Weekday | undefined) ?? 'all' });
+  };
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 py-2 border-b border-ink-200 bg-ink-0">
       <div className="relative">
@@ -35,19 +40,28 @@ export const FilterBar: React.FC<{
           className="h-8 w-48 pl-8 pr-2 rounded-lg border border-ink-200 bg-ink-0 text-[12.5px] text-ink-900 placeholder:text-ink-400 focus:outline-none focus:border-brand-500"
         />
       </div>
-      <MultiSelect label={t.filters.region} options={options.regions} selected={filters.regions} onChange={v => set({ regions: v })} />
-      <MultiSelect label={t.filters.party} options={options.parties} selected={filters.parties} onChange={v => set({ parties: v })} />
+      <StepArrows label={t.filters.region} disabled={options.regions.length < 2} onStep={dir => set({ regions: stepChoice(options.regions, filters.regions, dir) })}>
+        <MultiSelect attached label={t.filters.region} options={options.regions} selected={filters.regions} onChange={v => set({ regions: v })} />
+      </StepArrows>
+      <StepArrows label={t.filters.party} disabled={options.parties.length < 2} onStep={dir => set({ parties: stepChoice(options.parties, filters.parties, dir) })}>
+        <MultiSelect attached label={t.filters.party} options={options.parties} selected={filters.parties} onChange={v => set({ parties: v })} />
+      </StepArrows>
       <MultiSelect label={t.filters.segment} options={options.segments} selected={filters.segments} onChange={v => set({ segments: v })} />
       <MultiSelect label={t.filters.format} options={options.formats} selected={filters.formats} onChange={v => set({ formats: v })} />
-      <select
-        value={filters.day}
-        onChange={e => set({ day: e.target.value as Weekday | 'all' })}
-        aria-label={t.filters.day}
-        className="h-8 px-2 rounded-lg border border-ink-200 bg-ink-0 text-[12.5px] font-semibold text-ink-700 cursor-pointer"
-      >
-        <option value="all">{t.filters.allDays}</option>
-        {ALL_WEEKDAYS.map(d => <option key={d} value={d}>{dayShort(d)}</option>)}
-      </select>
+      <StepArrows label={t.filters.day} onStep={stepDay}>
+        <select
+          value={filters.day}
+          onChange={e => set({ day: e.target.value as Weekday | 'all' })}
+          aria-label={t.filters.day}
+          className={cn(
+            'h-8 px-2 border text-[12.5px] font-semibold cursor-pointer relative focus-visible:z-10',
+            filters.day !== 'all' ? 'border-brand-500 bg-brand-50 text-brand-800 z-[1]' : 'border-ink-200 bg-ink-0 text-ink-700'
+          )}
+        >
+          <option value="all">{t.filters.allDays}</option>
+          {ALL_WEEKDAYS.map(d => <option key={d} value={d}>{dayShort(d)}</option>)}
+        </select>
+      </StepArrows>
       <ToggleChip pressed={filters.onlyChanged} onClick={() => set({ onlyChanged: !filters.onlyChanged })}>{t.filters.onlyChanged}</ToggleChip>
       <ToggleChip pressed={filters.onlyViolations} onClick={() => set({ onlyViolations: !filters.onlyViolations })}>{t.filters.onlyViolations}</ToggleChip>
       <ToggleChip pressed={filters.onlyUneven} onClick={() => set({ onlyUneven: !filters.onlyUneven })}>{t.filters.onlyUneven}</ToggleChip>

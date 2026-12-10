@@ -69,6 +69,8 @@ export const ru = {
     shown: 'Показано {shown} из {total}',
     any: 'Все',
     selectedN: '{n} выбрано',
+    prev: '{label}: предыдущий (←)',
+    next: '{label}: следующий (→)',
   },
   empty: {
     title: 'Магазины не загружены',
@@ -617,6 +619,9 @@ export const ru = {
     perDay: 'м³/день',
     storesOnDay: '{n} маг.',
     showMore: 'Показать ещё {n}',
+    size: 'Размер карт',
+    smaller: 'Уменьшить карты',
+    larger: 'Увеличить карты',
   },
   scen: {
     title: 'Сценарии',

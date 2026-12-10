@@ -140,6 +140,19 @@ export function applyFilters(views: StoreView[], f: RotaFilters, flags?: FilterF
   );
 }
 
+/**
+ * The ‹ › buttons of a filter: one step to the neighbouring value, in the order of `options`.
+ * Nothing picked (= all) steps to the first / last value; past either end it comes back to all.
+ * With several values picked, it steps from the last one (forward) or the first one (back).
+ */
+export function stepChoice(options: string[], selected: string[], dir: 1 | -1): string[] {
+  if (!options.length) return selected;
+  const idx = selected.map(s => options.indexOf(s)).filter(i => i >= 0);
+  if (!idx.length) return [dir === 1 ? options[0] : options[options.length - 1]];
+  const next = dir === 1 ? Math.max(...idx) + 1 : Math.min(...idx) - 1;
+  return next < 0 || next >= options.length ? [] : [options[next]];
+}
+
 export function distinct(values: string[]): string[] {
   return [...new Set(values.filter(Boolean))].sort((a, b) => a.localeCompare(b));
 }

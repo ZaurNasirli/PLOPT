@@ -40,13 +40,15 @@ Ritm hər mağaza üçün həftənin hansı günlərində və hansı partiya il�
 
 - **Analiz** — günlər, partiyalar və regionlar üzrə yük, istilik xəritəsi, «N və ya 0» matrisi;
 - **Kanban** — partiyalar üzrə sütunlar; mağazanı sürüşdürərək başqa partiyaya və ya günə keçirmək olar, kilidləmək olar;
-- **Xəritə** — mağazalar xəritədə, hər gün üçün kiçik xəritələr, sahə ilə seçim;
+- **Xəritə** — mağazalar xəritədə, hər gün üçün kiçik xəritələr (ölçüsünü «Xəritə ölçüsü» sürgüsü və − / + düymələri ilə böyüdüb-kiçiltmək olar), sahə ilə seçim;
 - **Ssenarilər** — planları adla saxlayın və müqayisə edin; iş sahəsini JSON kimi ixrac və idxal edin;
 - **Hesabat** — dəyişikliklərin siyahısı və maşın yükü; Excel və PDF ixracı.
 
 ## 6. Filtrlər
 
 Yuxarıda region, partiya, seqment, format və gün üzrə filtr var. «Yalnız dəyişənlər», «Yalnız pozuntulu», «Yalnız kilidlilər» işarələri lazım olan mağazaları tez tapmağa kömək edir.
+
+Region, partiya və gün filtrlərinin yanında ‹ › oxları var: onlar növbəti və ya əvvəlki dəyərə keçir (siyahının sonundan sonra yenidən «Hamısı» seçilir). Filtr düyməsi seçilmiş olanda klaviaturadakı ← / → oxları da eyni işi görür.
 
 ## 7. Məlumatların saxlanması
 

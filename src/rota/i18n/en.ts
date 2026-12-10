@@ -70,6 +70,8 @@ export const en: RotaDict = {
     shown: 'Showing {shown} of {total}',
     any: 'All',
     selectedN: '{n} selected',
+    prev: '{label}: previous (←)',
+    next: '{label}: next (→)',
   },
   empty: {
     title: 'No stores loaded',
@@ -618,6 +620,9 @@ export const en: RotaDict = {
     perDay: 'm³/day',
     storesOnDay: '{n} stores',
     showMore: 'Show {n} more',
+    size: 'Map size',
+    smaller: 'Smaller maps',
+    larger: 'Larger maps',
   },
   scen: {
     title: 'Scenarios',

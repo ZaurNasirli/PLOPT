@@ -9,7 +9,7 @@ import 'leaflet.markercluster';
 import 'leaflet.markercluster/dist/MarkerCluster.css';
 import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import 'leaflet-lasso';
-import { Lasso } from 'lucide-react';
+import { Lasso, Minus, Plus } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { useRotaI18n } from '../../i18n';
 import { ALL_WEEKDAYS, StoreView, Weekday } from '../../types';
@@ -17,7 +17,7 @@ import type { PlanChecker } from '../../state/checks';
 import type { MoveRequest } from '../../state/actions';
 import { nameKey } from '../../core/names';
 import { onDay } from '../../state/views';
-import { partyColor, ToggleChip } from '../ui';
+import { IconBtn, partyColor, ToggleChip } from '../ui';
 import { checkText } from '../checkText';
 
 export type ColorBy = 'day' | 'party' | 'segment';
@@ -53,6 +53,23 @@ function pointInPolygon(lat: number, lng: number, poly: L.LatLng[]): boolean {
 
 const withCoords = (v: StoreView) => v.lat !== null && v.lng !== null;
 
+/**
+ * Sizes of the mini maps, smallest first: at most `cols` maps in a row (fewer when a map would get
+ * narrower than MINI_MIN_WIDTH) and the map height in px. Index 1 is the size the maps always had.
+ */
+const MINI_SIZES = [
+  { cols: 7, h: 160 },
+  { cols: 7, h: 224 },
+  { cols: 5, h: 280 },
+  { cols: 4, h: 340 },
+  { cols: 3, h: 420 },
+  { cols: 2, h: 500 },
+  { cols: 1, h: 600 },
+] as const;
+const MINI_DEFAULT = 1;
+const MINI_MIN_WIDTH = 140;
+const MINI_GAP = 8;
+
 export const MapTab: React.FC<{
   views: StoreView[];
   parties: string[];
@@ -69,6 +86,15 @@ export const MapTab: React.FC<{
   const [mode, setMode] = useState<'big' | 'mini'>(() => { try { return localStorage.getItem('rota_map_mode') === 'mini' ? 'mini' : 'big'; } catch { return 'big'; } });
   const [colorBy, setColorBy] = useState<ColorBy>('day');
   useEffect(() => { try { localStorage.setItem('rota_map_mode', mode); } catch { /* ignore */ } }, [mode]);
+  const [miniSize, setMiniSize] = useState(() => {
+    try {
+      const raw = localStorage.getItem('rota_minimap_size');
+      const n = raw === null ? NaN : Number(raw);
+      return Number.isInteger(n) && n >= 0 && n < MINI_SIZES.length ? n : MINI_DEFAULT;
+    } catch { return MINI_DEFAULT; }
+  });
+  useEffect(() => { try { localStorage.setItem('rota_minimap_size', String(miniSize)); } catch { /* ignore */ } }, [miniSize]);
+  const resizeMini = (by: number) => setMiniSize(s => Math.min(MINI_SIZES.length - 1, Math.max(0, s + by)));
   const segments = useMemo(() => [...new Set(props.views.map(v => v.segment))].sort(), [props.views]);
   const { parties } = props;
   const colorsOf = useCallback((v: StoreView, day?: Weekday): string[] => {
@@ -95,11 +121,30 @@ export const MapTab: React.FC<{
             {c === 'day' ? t.mapv.byDay : c === 'party' ? t.mapv.byParty : t.mapv.bySegment}
           </ToggleChip>
         ))}
+        {mode === 'mini' && (
+          <>
+            <span className="w-px h-5 bg-ink-200 mx-1" />
+            <span className="text-[12px] text-ink-500">{t.mapv.size}:</span>
+            <IconBtn label={t.mapv.smaller} className="h-7 w-7" disabled={miniSize === 0} onClick={() => resizeMini(-1)}><Minus size={13} /></IconBtn>
+            <input
+              type="range"
+              min={0}
+              max={MINI_SIZES.length - 1}
+              step={1}
+              value={miniSize}
+              onChange={e => setMiniSize(Number(e.target.value))}
+              onDoubleClick={() => setMiniSize(MINI_DEFAULT)}
+              aria-label={t.mapv.size}
+              className="w-24 accent-brand-600 cursor-pointer"
+            />
+            <IconBtn label={t.mapv.larger} className="h-7 w-7" disabled={miniSize === MINI_SIZES.length - 1} onClick={() => resizeMini(1)}><Plus size={13} /></IconBtn>
+          </>
+        )}
         {missing > 0 && <span className="ml-auto text-[12px] text-amber-700">{f(t.mapv.noCoords, { n: int(missing) })}</span>}
       </div>
       {mode === 'big'
         ? <BigMap {...props} colorsOf={colorsOf} legend={legend} />
-        : <MiniMaps {...props} colorsOf={colorsOf} legend={legend} />}
+        : <MiniMaps {...props} colorsOf={colorsOf} legend={legend} size={miniSize} />}
     </div>
   );
 };
@@ -233,8 +278,11 @@ const BigMap: React.FC<MapProps> = ({ views, hovered, focusCodes, onHover, onOpe
 
 // ------------------------------------------------------------------------------------------------
 
-const MiniMaps: React.FC<MapProps> = props => {
+const MiniMaps: React.FC<MapProps & { size: number }> = ({ size, ...props }) => {
   const { views, workingDays } = props;
+  const { cols, h } = MINI_SIZES[size] ?? MINI_SIZES[MINI_DEFAULT];
+  // at most `cols` in a row; on a narrow screen fewer, so a map does not get thinner than MINI_MIN_WIDTH
+  const gridColumns = `repeat(auto-fill, minmax(max(${MINI_MIN_WIDTH}px, calc((100% - ${(cols - 1) * MINI_GAP}px) / ${cols})), 1fr))`;
   const { t, f } = useRotaI18n();
   const maps = useRef<Map<Weekday, L.Map>>(new Map());
   const syncing = useRef(false);
@@ -256,9 +304,9 @@ const MiniMaps: React.FC<MapProps> = props => {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto">
       <p className="px-4 pt-2 text-[11.5px] text-ink-500">{t.mapv.dragHint}</p>
-      <div className="grid gap-2 p-3 grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <div className="grid p-3" style={{ gridTemplateColumns: gridColumns, gap: MINI_GAP }}>
         {days.map(d => (
-          <MiniMap key={d} day={d} working={workingDays.includes(d)} {...props} bounds={bounds} register={register} />
+          <MiniMap key={d} day={d} working={workingDays.includes(d)} {...props} bounds={bounds} register={register} height={h} />
         ))}
       </div>
       <StoreList {...props} />
@@ -267,8 +315,8 @@ const MiniMaps: React.FC<MapProps> = props => {
   );
 };
 
-const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.LatLngBounds | null; register: (d: Weekday, m: L.Map | null) => void }> = ({
-  day, working, views, colorsOf, onOpen, onHover, onMove, hovered, bounds, register,
+const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.LatLngBounds | null; register: (d: Weekday, m: L.Map | null) => void; height: number }> = ({
+  day, working, views, colorsOf, onOpen, onHover, onMove, hovered, bounds, register, height,
 }) => {
   const { t, f, dayShort, m3 } = useRotaI18n();
   const box = useRef<HTMLDivElement>(null);
@@ -288,7 +336,12 @@ const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.L
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useResize(box.current, map);
-  useEffect(() => { if (map && bounds) map.fitBounds(bounds, { animate: false }); }, [map, bounds]);
+  // also when the maps are resized: show all the stores again at the new size
+  useEffect(() => {
+    if (!map || !bounds) return;
+    map.invalidateSize({ pan: false });
+    map.fitBounds(bounds, { animate: false });
+  }, [map, bounds, height]);
 
   useEffect(() => {
     if (!map || !layer.current) return;
@@ -334,7 +387,7 @@ const MiniMap: React.FC<MapProps & { day: Weekday; working: boolean; bounds: L.L
         <span className="tabular-nums opacity-80">{f(t.mapv.storesOnDay, { n: list.length })} · {m3(vol)} {t.units.m3}</span>
       </div>
       {/* PL/OPT styles .leaflet-container with height: 100%, so the size is set on a wrapper */}
-      <div className="h-56 w-full"><div ref={box} className="w-full h-full" /></div>
+      <div className="w-full" style={{ height }}><div ref={box} className="w-full h-full" /></div>
     </div>
   );
 };

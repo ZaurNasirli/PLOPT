@@ -70,6 +70,8 @@ export const tr: RotaDict = {
     shown: '{total} içinden {shown} gösteriliyor',
     any: 'Tümü',
     selectedN: '{n} seçili',
+    prev: '{label}: önceki (←)',
+    next: '{label}: sonraki (→)',
   },
   empty: {
     title: 'Mağaza yüklenmedi',
@@ -618,6 +620,9 @@ export const tr: RotaDict = {
     perDay: 'm³/gün',
     storesOnDay: '{n} mğz.',
     showMore: '{n} tane daha göster',
+    size: 'Harita boyutu',
+    smaller: 'Haritaları küçült',
+    larger: 'Haritaları büyüt',
   },
   scen: {
     title: 'Senaryolar',
