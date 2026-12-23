@@ -1,28 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { 
-  X, 
-  Play, 
-  Truck, 
-  TrendingDown, 
-  TrendingUp, 
-  AlertTriangle, 
-  CheckCircle2, 
-  ArrowRight, 
-  DollarSign, 
-  Clock, 
-  Layers, 
-  Sparkles,
-  RefreshCw
-} from 'lucide-react';
-import { Route, Order, TruckType } from '../../types';
+import { Check, Play, RefreshCw, X } from 'lucide-react';
+import { Route, Order } from '../../types';
 import { RoutingLimits } from '../../services/routingService';
 import { runSmartLogistics, getVRPConfigForMode } from '../../services/smartLogisticsOptimizer';
 import { calculateSolutionMetrics } from '../../services/optimizer/OptimizationResult';
 import { buildRoadMatrixLookup } from '../../services/optimizer/DistanceMatrix';
 import { WAREHOUSE_LOCATION } from '../../mockData';
 import { cn } from '../../lib/utils';
-import { useTranslation } from '../../i18n/I18nContext';
+import { useDayText } from '../../day/parts';
+import { formatHoursMinutes } from '../../services/routeInsights';
+import { moneyOf, pricesOf } from '../../services/money';
 
 export interface WhatIfScenarioResult {
   id: string;
@@ -36,10 +24,11 @@ export interface WhatIfScenarioResult {
   worstRouteDistanceKm: number;
   avgVolumeUtilization: number;
   avgWeightUtilization: number;
-  cost: number;
+  /** by the dispatcher's prices; null = none are set */
+  cost: number | null;
   routes: Route[];
-  feasible: boolean;
-  notes?: string;
+  /** orders that found no place in this option */
+  left: number;
 }
 
 interface WhatIfModalProps {
@@ -59,30 +48,29 @@ export const WhatIfModal: React.FC<WhatIfModalProps> = ({
   limits,
   onApplyScenario
 }) => {
-  const { t } = useTranslation();
+  const { t, num, count } = useDayText();
   const [isRunning, setIsRunning] = useState(false);
   const [scenarios, setScenarios] = useState<WhatIfScenarioResult[]>([]);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const currentVehicleCount = currentRoutes.filter(r => r.orderIds.length > 0).length || 6;
+  const planned = currentRoutes.filter(r => r.orderIds.length > 0);
+  const currentVehicleCount = planned.length || 6;
 
-  const computeScenarioCost = (distKm: number, durMin: number, vehicles: number): number => {
-    const fuelRate = limits.costModel?.fuelCostPerKm ?? 0.45;
-    const driverRate = limits.costModel?.driverCostPerHour ?? 8.0;
-    const vehicleFixed = limits.costModel?.vehicleFixedCost ?? 35.0;
-    const toll = limits.costModel?.tollCostPerRoute ?? 0.0;
-    return Math.round(
-      distKm * fuelRate + 
-      (durMin / 60) * driverRate + 
-      vehicles * vehicleFixed + 
-      vehicles * toll
-    );
-  };
+  const prices = pricesOf(limits);
 
   const handleRunWhatIfAnalysis = async () => {
     setIsRunning(true);
+    setFailed(false);
     setScenarios([]);
     try {
       const activeOrders = orders;
@@ -146,14 +134,19 @@ export const WhatIfModal: React.FC<WhatIfModalProps> = ({
         });
 
         const avgDur = actualCount > 0 ? Math.round(metrics.totalDurationMin / actualCount) : 0;
-        const totalCost = computeScenarioCost(metrics.totalDistanceKm, metrics.totalDurationMin, actualCount);
+        const byId = new Map(activeOrders.map(o => [o.id, o]));
+        const loads = activeGenRoutes.map(r => r.orderIds.flatMap(id => byId.get(id) ?? []));
+        const totalCost = prices && Math.round(moneyOf({
+          trucks: actualCount, km: metrics.totalDistanceKm, minutes: metrics.totalDurationMin,
+          stores: loads.reduce((n, list) => n + new Set(list.map(o => o.customerName)).size, 0),
+          kg: loads.reduce((n, list) => n + list.reduce((k, o) => k + (o.weight || 0), 0), 0),
+        }, prices));
 
-        const isTargetMatch = actualCount <= targetFleet;
-        const name = `${targetFleet} ${targetFleet === 1 ? 'авто' : targetFleet < 5 ? 'авто' : 'авто'}`;
+        const routed = activeGenRoutes.reduce((n, r) => n + r.orderIds.length, 0);
 
         results.push({
           id: `scenario-${targetFleet}-trucks`,
-          name: `Сценарий: ${name}`,
+          name: String(targetFleet),
           targetTrucks: targetFleet,
           actualTrucks: actualCount,
           totalDistanceKm: metrics.totalDistanceKm,
@@ -165,7 +158,7 @@ export const WhatIfModal: React.FC<WhatIfModalProps> = ({
           avgWeightUtilization: metrics.avgWeightUtilization,
           cost: totalCost,
           routes: generatedRoutes,
-          feasible: isTargetMatch
+          left: Math.max(0, activeOrders.length - routed)
         });
       }
 
@@ -175,205 +168,147 @@ export const WhatIfModal: React.FC<WhatIfModalProps> = ({
       }
     } catch (e) {
       console.error('What-If analysis error:', e);
+      setFailed(true);
     } finally {
       setIsRunning(false);
     }
   };
 
   const currentScenario = scenarios.find(s => s.id === selectedScenarioId);
+  const base = scenarios.find(s => s.targetTrucks === currentVehicleCount) || scenarios[0];
+  const cheapest = scenarios.filter(s => s.left === 0 && s.cost !== null).reduce<WhatIfScenarioResult | null>((a, s) => (!a || s.cost! < a.cost! ? s : a), null);
+  const hm = (m: number) => formatHoursMinutes(m, t('unitHourShort'), t('unitMinShort'));
+
+  /** «Машин на 1 меньше, путь длиннее на 3%, дешевле на 12 ₼» */
+  const difference = (sc: WhatIfScenarioResult): string => {
+    const trucks = sc.actualTrucks - base.actualTrucks;
+    const road = base.totalDistanceKm > 0 ? ((sc.totalDistanceKm - base.totalDistanceKm) / base.totalDistanceKm) * 100 : 0;
+    const money = sc.cost === null || base.cost === null ? null : sc.cost - base.cost;
+    return [
+      trucks === 0 ? t('wiSameTrucks') : t(trucks < 0 ? 'wiFewer' : 'wiMore', { n: Math.abs(trucks) }),
+      Math.abs(road) < 0.05 ? t('wiSameRoad') : t(road > 0 ? 'wiLonger' : 'wiShorter', { p: num(Math.abs(road), 1) }),
+      money !== null && (money === 0 ? t('wiSameCost') : t(money > 0 ? 'wiDearer' : 'wiCheaper', { c: num(Math.abs(money)) })),
+    ].filter(Boolean).join(', ');
+  };
 
   return (
     <div className="fixed inset-0 z-[3500] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 15 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.95, opacity: 0, y: 15 }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('wiTitle')}
+        data-window="whatif"
         className="bg-card border shadow-2xl rounded-2xl w-full max-w-5xl overflow-hidden flex flex-col max-h-[92vh] text-card-foreground"
       >
-        {/* Header */}
-        <div className="p-5 border-b flex items-center justify-between bg-primary/5">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/15 text-primary rounded-xl">
-              <Sparkles size={24} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-foreground">
-                🔮 What-If Analysis: Моделирование флота и сценариев
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Сравнение сценариев количества машин (5 vs 6 vs 7 авто), оценка компромисса между пробегом и ресурсами
-              </p>
-            </div>
+        <div className={cn('p-5 flex items-start justify-between gap-4', (scenarios.length > 0 || failed || orders.length === 0) && 'border-b')}>
+          <div>
+            <h2 className="text-lg font-bold text-foreground">{t('wiTitle')}</h2>
+            <p className="text-sm text-muted-foreground mt-0.5 max-w-[68ch]">
+              {planned.length > 0 && `${t('wiNowPlan', { n: count('dayTrucks', planned.length) })} `}
+              {t(currentVehicleCount > 1 ? 'wiLead' : 'wiLeadOne')}
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-6 overflow-y-auto space-y-6 scrollbar-thin">
-          <div className="p-4 rounded-xl border bg-muted/20 flex items-center justify-between gap-4">
-            <div>
-              <span className="text-xs font-bold text-foreground block">
-                Сравнение сценариев размера автопарка
-              </span>
-              <p className="text-[11px] text-muted-foreground mt-0.5">
-                Текущий флот: <b>{currentVehicleCount} авто</b>. Анализ протестирует компрессию на -1 авто ({Math.max(1, currentVehicleCount - 1)}) и расширение на +1 авто ({currentVehicleCount + 1}).
-              </p>
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              disabled={isRunning}
+              disabled={isRunning || orders.length === 0}
               onClick={handleRunWhatIfAnalysis}
               className={cn(
-                "px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition-all cursor-pointer shrink-0",
-                isRunning
-                  ? "bg-muted text-muted-foreground cursor-not-allowed"
-                  : "bg-primary text-primary-foreground hover:bg-primary/90"
+                'px-4 h-10 rounded-lg text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap',
+                isRunning || orders.length === 0 ? 'bg-muted text-muted-foreground cursor-not-allowed' : 'bg-primary text-primary-foreground hover:bg-primary/90'
               )}
             >
-              {isRunning ? (
-                <>
-                  <RefreshCw size={14} className="animate-spin" />
-                  <span>Моделирование сценариев...</span>
-                </>
-              ) : (
-                <>
-                  <Play size={14} />
-                  <span>Рассчитать What-If сценарии</span>
-                </>
-              )}
+              {isRunning ? <RefreshCw size={16} className="animate-spin" /> : <Play size={16} />}
+              <span>{isRunning ? t('wiRunning') : t('wiRun')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('btnClose')}
+              title={t('btnClose')}
+              className="h-10 w-10 grid place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+            >
+              <X size={18} />
             </button>
           </div>
+        </div>
 
-          {scenarios.length > 0 && (
-            <div className="space-y-6">
-              {/* Scenario Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className={cn('overflow-y-auto space-y-4 scrollbar-thin', (scenarios.length > 0 || failed || orders.length === 0) && 'p-5')}>
+          {orders.length === 0 && <p className="text-sm text-muted-foreground">{t('wiNoOrders')}</p>}
+          {failed && <p className="text-sm text-destructive">{t('wiFail')}</p>}
+
+          {scenarios.length > 0 && base && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-label={t('wiTitle')}>
                 {scenarios.map((sc, idx) => {
                   const isSelected = sc.id === selectedScenarioId;
-                  const isBase = sc.targetTrucks === currentVehicleCount;
-                  const baseScenario = scenarios.find(s => s.targetTrucks === currentVehicleCount) || scenarios[0];
-                  
-                  const distDeltaPct = baseScenario.totalDistanceKm > 0
-                    ? Math.round(((sc.totalDistanceKm - baseScenario.totalDistanceKm) / baseScenario.totalDistanceKm) * 1000) / 10
-                    : 0;
-
+                  const rows: [string, string][] = [
+                    ['wiRoad', `${num(sc.totalDistanceKm, 1)}\u00a0${t('unitKm')}`],
+                    ['wiHours', hm(sc.totalDurationMin)],
+                    ['rdmSVol', `${num(sc.avgVolumeUtilization)}%`],
+                    ['wiWeight', `${num(sc.avgWeightUtilization)}%`],
+                    ['wiLongest', `${hm(sc.worstRouteDurationMin)}, ${num(sc.worstRouteDistanceKm, 1)}\u00a0${t('unitKm')}`],
+                  ];
                   return (
-                    <div
-                      key={`whatif-sc-${sc.id || 'sc'}-${idx}`}
+                    <button
+                      key={`whatif-sc-${sc.id}-${idx}`}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
                       onClick={() => setSelectedScenarioId(sc.id)}
                       className={cn(
-                        "p-4 rounded-xl border-2 transition-all cursor-pointer relative space-y-3",
-                        isSelected
-                          ? "border-primary bg-primary/5 shadow-md ring-2 ring-primary/20"
-                          : "border-border hover:border-primary/50 bg-card shadow-xs"
+                        'p-4 rounded-xl border-2 text-left transition-colors cursor-pointer flex flex-col gap-3',
+                        isSelected ? 'border-primary bg-primary/5' : 'border-border hover:border-primary/50 bg-card'
                       )}
                     >
-                      <div className="flex items-center justify-between border-b pb-2">
-                        <div className="flex items-center gap-2">
-                          <Truck size={16} className="text-primary" />
-                          <span className="font-bold text-sm">{sc.name}</span>
-                        </div>
-                        {isBase && (
-                          <span className="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-muted text-muted-foreground">
-                            Текущий
+                      <span className="flex items-baseline justify-between gap-2">
+                        <span className="text-xl font-bold">{count('dayTrucks', sc.actualTrucks)}</span>
+                        <span className="text-xs text-muted-foreground">
+                          {[sc === base && t('wiNow'), sc === cheapest && t('wiBest')].filter(Boolean).join(', ')}
+                        </span>
+                      </span>
+                      <span className="grid gap-1.5 text-sm">
+                        {rows.map(([label, value]) => (
+                          <span key={label} className="flex justify-between gap-3">
+                            <span className="text-muted-foreground">{t(label)}</span>
+                            <span className="font-semibold tabular-nums text-right">{value}</span>
+                          </span>
+                        ))}
+                        {sc.cost !== null && (
+                          <span className="flex justify-between gap-3 pt-1.5 border-t">
+                            <span className="text-muted-foreground">{t('wiCost')}</span>
+                            <span className="font-bold tabular-nums">{num(sc.cost)} ₼</span>
                           </span>
                         )}
-                      </div>
-
-                      <div className="space-y-1.5 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Дистанция:</span>
-                          <span className="font-bold text-foreground">
-                            {sc.totalDistanceKm} км
-                            {!isBase && distDeltaPct !== 0 && (
-                              <span className={cn("text-[10px] ml-1.5 font-semibold", distDeltaPct > 0 ? "text-amber-600" : "text-emerald-600")}>
-                                ({distDeltaPct > 0 ? `+${distDeltaPct}%` : `${distDeltaPct}%`})
-                              </span>
-                            )}
-                          </span>
-                        </div>
-
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Длительность:</span>
-                          <span className="font-semibold text-foreground">{sc.totalDurationMin} мин</span>
-                        </div>
-
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Загрузка объёма:</span>
-                          <span className="font-bold text-emerald-600">{sc.avgVolumeUtilization}%</span>
-                        </div>
-
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Загрузка веса:</span>
-                          <span className="font-semibold text-foreground">{sc.avgWeightUtilization}%</span>
-                        </div>
-
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Худший маршрут:</span>
-                          <span className="font-semibold text-foreground">{sc.worstRouteDurationMin} мин ({sc.worstRouteDistanceKm} км)</span>
-                        </div>
-
-                        <div className="flex justify-between pt-1 border-t">
-                          <span className="text-muted-foreground">Расчетная стоимость:</span>
-                          <span className="font-bold text-primary">{sc.cost} AZN</span>
-                        </div>
-                      </div>
-
-                      {/* Trade-off pill */}
-                      {!isBase && (
-                        <div className={cn(
-                          "p-2 rounded-lg text-[10px] leading-tight font-medium border",
-                          sc.targetTrucks < baseScenario.targetTrucks
-                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20"
-                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20"
-                        )}>
-                          {sc.targetTrucks < baseScenario.targetTrucks ? (
-                            <span>
-                              ⚡ Экономит 1 машину, но увеличивает пробег на <b>{Math.abs(distDeltaPct)}%</b>
-                            </span>
-                          ) : (
-                            <span>
-                              ✓ Сокращает пробег на <b>{Math.abs(distDeltaPct)}%</b>, но требует +1 машину (+{sc.cost - baseScenario.cost} AZN)
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                      </span>
+                      {sc !== base && <span className="text-[13px] leading-snug">{difference(sc)}</span>}
+                      {sc.actualTrucks > sc.targetTrucks && <span className="text-[13px] leading-snug text-muted-foreground">{t('wiMissed', { m: count('dayTrucks', sc.actualTrucks) })}</span>}
+                      {sc.actualTrucks < sc.targetTrucks && <span className="text-[13px] leading-snug text-muted-foreground">{t('wiSpare', { m: count('dayTrucks', sc.actualTrucks) })}</span>}
+                      {sc.left > 0 && <span className="text-[13px] leading-snug font-semibold text-destructive">{t('wiLeft', { n: num(sc.left) })}</span>}
+                    </button>
                   );
                 })}
               </div>
 
-              {/* Action Bar for selected scenario */}
               {currentScenario && (
-                <div className="p-4 rounded-xl border bg-muted/30 flex items-center justify-between gap-4">
-                  <div className="space-y-0.5">
-                    <span className="text-xs font-bold text-foreground">
-                      Выбран: {currentScenario.name} ({currentScenario.actualTrucks} машин, {currentScenario.totalDistanceKm} км, {currentScenario.cost} AZN)
-                    </span>
-                    <p className="text-[11px] text-muted-foreground">
-                      Применив этот сценарий, текущие маршруты на карте будут заменены на результат данного моделирования.
-                    </p>
-                  </div>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <p className="text-sm text-muted-foreground">{t('wiReplace')}</p>
                   <button
                     type="button"
                     onClick={() => {
                       onApplyScenario(currentScenario.routes);
                       onClose();
                     }}
-                    className="px-4 py-2 rounded-xl text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-1.5 shadow-sm transition-all cursor-pointer shrink-0"
+                    className="px-4 h-10 rounded-lg text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    <CheckCircle2 size={14} />
-                    <span>Применить данный сценарий</span>
+                    <Check size={16} />
+                    <span>{t('wiApply', { m: count('dayTrucks', currentScenario.actualTrucks) })}</span>
                   </button>
                 </div>
               )}
-            </div>
+            </>
           )}
         </div>
       </motion.div>

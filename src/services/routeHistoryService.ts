@@ -63,6 +63,7 @@ export interface RouteHistoryEntry {
   description: string;
   routeId?: string;
   routeName?: string;
+  mergeKey?: string;
   
   // Snapshots for exact restoration
   snapshotBefore: {
@@ -91,9 +92,14 @@ export interface RecordChangeOptions {
   routeId?: string;
   routeName?: string;
   source?: string;
+  /** several changes of the same thing in a row (moving stops up and down, typing a name) make one step */
+  mergeKey?: string;
 }
 
 type HistoryChangeListener = (entries: RouteHistoryEntry[]) => void;
+
+/** changes of the same thing within this time are one step */
+const MERGE_MS = 60_000;
 
 class RouteHistoryService {
   private static instance: RouteHistoryService;
@@ -101,6 +107,8 @@ class RouteHistoryService {
   private listeners = new Set<HistoryChangeListener>();
   private readonly STORAGE_KEY = 'route_history_snapshots_v1';
   private readonly MAX_ENTRIES = 50;
+  /** how many steps lie in the browser's storage now */
+  private stored = 0;
 
   private constructor() {
     this.loadFromStorage();
@@ -120,6 +128,7 @@ class RouteHistoryService {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
           this.entries = parsed;
+          this.stored = parsed.length;
         }
       }
     } catch {
@@ -128,20 +137,34 @@ class RouteHistoryService {
     }
   }
 
+  /** The newest steps are kept; when the browser has no room for them, the oldest ones go first */
   private saveToStorage() {
-    try {
-      // To keep payload light, keep up to 35 most recent entries
-      const slice = this.entries.slice(0, 35);
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(slice));
-    } catch {
-      // If quota exceeded, trim more aggressively
+    for (const n of [35, 20, 12, 7, 4, 2, 1]) {
       try {
-        const minimal = this.entries.slice(0, 15);
-        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(minimal));
-      } catch {
-        // ignore
-      }
+        localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.entries.slice(0, n)));
+        this.stored = Math.min(n, this.entries.length);
+        return;
+      } catch { /* no room: fewer steps */ }
     }
+    // an old list without the last steps would take the plan too far back
+    this.forgetStored();
+  }
+
+  private forgetStored() {
+    this.stored = 0;
+    try { localStorage.removeItem(this.STORAGE_KEY); } catch { /* storage unavailable */ }
+  }
+
+  /** The plan needs the room: the older half of the stored steps goes. False when there is nothing left to give */
+  public giveBack(): boolean {
+    if (this.stored === 0) return false;
+    const n = Math.floor(this.stored / 2);
+    if (n === 0) { this.forgetStored(); return true; }
+    try {
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.entries.slice(0, n)));
+      this.stored = n;
+    } catch { this.forgetStored(); }
+    return true;
   }
 
   public subscribe(listener: HistoryChangeListener): () => void {
@@ -166,11 +189,7 @@ class RouteHistoryService {
 
   public clearHistory(): void {
     this.entries = [];
-    try {
-      localStorage.removeItem(this.STORAGE_KEY);
-    } catch {
-      // ignore
-    }
+    this.forgetStored();
     this.notify();
   }
 
@@ -285,6 +304,7 @@ class RouteHistoryService {
     let snapshotBefore: { routes: Route[]; orders: Order[] } = { routes: [], orders: [] };
     let snapshotAfter: { routes: Route[]; orders: Order[] } = { routes: [], orders: [] };
     let meta: { routeId?: string; routeName?: string } | undefined = metaArg;
+    let mergeKey: string | undefined;
 
     if (typeof actionTypeOrOptions === 'object' && actionTypeOrOptions !== null) {
       const opts = actionTypeOrOptions;
@@ -306,6 +326,7 @@ class RouteHistoryService {
         routeId: opts.routeId,
         routeName: opts.routeName
       };
+      mergeKey = opts.mergeKey;
     } else {
       actionType = actionTypeOrOptions as RouteHistoryActionType;
       title = titleArg || 'Действие';
@@ -318,6 +339,11 @@ class RouteHistoryService {
     const now = new Date();
     const timeFormatted = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) +
       ', ' + now.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+
+    // the same thing was changed a moment ago: the step goes on, its beginning stays
+    const last = this.entries[0];
+    const goesOn = Boolean(mergeKey && last?.mergeKey === mergeKey && now.getTime() - last.timestamp < MERGE_MS);
+    if (goesOn) snapshotBefore = last.snapshotBefore;
 
     const diff = this.computeDiff(snapshotBefore, snapshotAfter);
 
@@ -339,6 +365,7 @@ class RouteHistoryService {
       description,
       routeId: meta?.routeId,
       routeName: meta?.routeName,
+      mergeKey,
       snapshotBefore: {
         routes: sanitizeRoutes(JSON.parse(JSON.stringify(snapshotBefore.routes))),
         orders: JSON.parse(JSON.stringify(snapshotBefore.orders))
@@ -351,7 +378,7 @@ class RouteHistoryService {
     };
 
     // Insert at beginning (newest first)
-    this.entries = [entry, ...this.entries].slice(0, this.MAX_ENTRIES);
+    this.entries = [entry, ...(goesOn ? this.entries.slice(1) : this.entries)].slice(0, this.MAX_ENTRIES);
     this.saveToStorage();
     this.notify();
     return entry;

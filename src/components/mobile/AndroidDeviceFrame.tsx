@@ -37,13 +37,9 @@ export const AndroidDeviceFrame: React.FC<AndroidDeviceFrameProps> = ({
       {/* Top Desktop Helper Toolbar */}
       <header className="w-full shrink-0 h-12 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between text-xs text-slate-300 z-50">
         <div className="flex items-center gap-2">
-          <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           <span className="font-bold text-white flex items-center gap-1.5">
             <Smartphone size={15} className="text-emerald-400" />
-            Android Mobile Format
-          </span>
-          <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-slate-800 text-[10px] text-slate-400 font-mono">
-            412 × 915 · Material 3
+            {t('qaPhone')}
           </span>
         </div>
 
@@ -97,7 +93,7 @@ export const AndroidDeviceFrame: React.FC<AndroidDeviceFrameProps> = ({
             {/* Android Screen Display */}
             <div className="relative flex-1 w-full bg-background rounded-[34px] overflow-hidden flex flex-col shadow-inner border border-black/20">
               {/* Android Status Bar */}
-              <div className="shrink-0 h-7 bg-card/90 backdrop-blur-md px-5 flex items-center justify-between text-[11px] font-semibold text-foreground z-40 select-none border-b border-border/20">
+              <div className="shrink-0 h-7 bg-card px-5 flex items-center justify-between text-[11px] font-semibold text-foreground z-40 select-none border-b border-border/20">
                 <span className="font-mono">{currentTime}</span>
                 {/* Punch Hole Camera */}
                 <div className="w-3.5 h-3.5 rounded-full bg-black shadow-inner border border-slate-800" />
@@ -117,7 +113,7 @@ export const AndroidDeviceFrame: React.FC<AndroidDeviceFrameProps> = ({
               </div>
 
               {/* Android Bottom Gesture Bar */}
-              <div className="shrink-0 h-4 bg-card/90 backdrop-blur-md flex items-center justify-center z-40 select-none">
+              <div className="shrink-0 h-4 bg-card flex items-center justify-center z-40 select-none">
                 <div className="w-28 h-1 bg-foreground/25 hover:bg-foreground/40 rounded-full transition-colors" />
               </div>
             </div>

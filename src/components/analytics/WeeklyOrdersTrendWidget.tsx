@@ -10,7 +10,7 @@ import {
 } from 'recharts';
 import { Calendar, TrendingUp, Package, Box, Weight, ChevronRight } from 'lucide-react';
 import { Order } from '../../types';
-import { useTranslation } from '../../i18n/I18nContext';
+import { useDayText } from '../../day/parts';
 import { cn } from '../../lib/utils';
 
 interface WeeklyOrdersTrendWidgetProps {
@@ -54,21 +54,11 @@ const parseDate = (str: string): Date | null => {
   return isNaN(d.getTime()) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
 };
 
-const DAY_NAMES_RU = [
-  { short: 'Вс', full: 'Воскресенье' }, // 0
-  { short: 'Пн', full: 'Понедельник' }, // 1
-  { short: 'Вт', full: 'Вторник' },     // 2
-  { short: 'Ср', full: 'Среда' },       // 3
-  { short: 'Чт', full: 'Четверг' },     // 4
-  { short: 'Пт', full: 'Пятница' },     // 5
-  { short: 'Сб', full: 'Суббота' }      // 6
-];
-
 export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = ({
   orders = [],
   className
 }) => {
-  const { t } = useTranslation();
+  const { t, num, weekday, dateText, language } = useDayText();
   const [metric, setMetric] = useState<MetricType>('orders');
   const [rangeMode, setRangeMode] = useState<RangeMode>('next7');
 
@@ -107,7 +97,6 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
       dateStr: string;
       isoDay: number; // 1 = Mon ... 7 = Sun
       shortLabel: string;
-      fullDayName: string;
       ordersCount: number;
       volume: number;
       weight: number;
@@ -130,7 +119,6 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
       const dateStr = `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
       const dayOfWeek = d.getDay(); // 0-6
       const isoDay = dayOfWeek === 0 ? 7 : dayOfWeek; // 1-7
-      const dayMeta = DAY_NAMES_RU[dayOfWeek];
 
       // Match orders for this day:
       // 1. Exact shippingDate match
@@ -160,8 +148,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
         date: d,
         dateStr,
         isoDay,
-        shortLabel: `${dayMeta.short} ${String(d.getDate()).padStart(2, '0')}`,
-        fullDayName: dayMeta.full,
+        shortLabel: `${weekday(isoDay)} ${d.getDate()}`,
         ordersCount,
         volume: parseFloat(volume.toFixed(2)),
         weight: Math.round(weight),
@@ -170,7 +157,8 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
     }
 
     return daysList;
-  }, [safeOrders, rangeMode, metric]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [safeOrders, rangeMode, metric, language]);
 
   // Summary statistics
   const totalOrders = useMemo(() => {
@@ -205,7 +193,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
   }, [weekData]);
 
   // Metric unit
-  const metricUnit = metric === 'orders' ? t('unitPcs') || 'шт' : metric === 'volume' ? t('unitM3') : t('unitKg');
+  const metricUnit = metric === 'orders' ? t('unitPcs') : metric === 'volume' ? t('unitM3') : t('unitKg');
 
   // Custom Recharts Tooltip
   const renderTooltip = (props: any) => {
@@ -215,29 +203,26 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
       const data = payload[0].payload;
       return (
         <div className="bg-popover/95 border border-border backdrop-blur-md px-3 py-2 rounded-lg shadow-xl text-xs space-y-1.5 z-50 pointer-events-none">
-          <div className="flex items-center justify-between gap-4 border-b pb-1">
-            <span className="font-bold text-foreground">{data.fullDayName}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">{data.dateStr}</span>
-          </div>
+          <b className="block text-foreground">{dateText(data.date)}</b>
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-3 text-primary font-bold">
               <span className="flex items-center gap-1.5">
                 <Package className="w-3 h-3" />
-                {t('analyticsMetricOrders') || 'Заказы'}:
+                {t('analyticsMetricOrders')}:
               </span>
-              <span>{data.ordersCount} {t('unitPcs') || 'шт'}</span>
+              <span>{data.ordersCount} {t('unitPcs')}</span>
             </div>
             <div className="flex items-center justify-between gap-3 text-muted-foreground text-[10px]">
               <span className="flex items-center gap-1.5">
                 <Box className="w-3 h-3 text-blue-500" />
-                {t('analyticsMetricVolume') || 'Объем'}:
+                {t('analyticsMetricVolume')}:
               </span>
               <span className="font-semibold text-foreground">{data.volume} {t('unitM3')}</span>
             </div>
             <div className="flex items-center justify-between gap-3 text-muted-foreground text-[10px]">
               <span className="flex items-center gap-1.5">
                 <Weight className="w-3 h-3 text-amber-500" />
-                {t('analyticsMetricWeight') || 'Вес'}:
+                {t('analyticsMetricWeight')}:
               </span>
               <span className="font-semibold text-foreground">{data.weight} {t('unitKg')}</span>
             </div>
@@ -251,7 +236,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
   return (
     <div className={cn("p-3.5 border rounded-xl bg-card space-y-3 shadow-xs", className)}>
       {/* Header with Title and Range Switcher */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-lg bg-primary/10 text-primary">
             <TrendingUp className="w-3.5 h-3.5" />
@@ -259,8 +244,8 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
           <div>
             <h4 className="text-xs font-bold leading-tight flex items-center gap-1.5">
               {t('analyticsWeeklyOrdersTitle')}
-              <span className="text-[10px] font-normal text-muted-foreground font-mono">
-                ({dateRangeLabel})
+              <span className="text-[10px] font-normal text-muted-foreground whitespace-nowrap">
+                {dateRangeLabel}
               </span>
             </h4>
             <p className="text-[10px] text-muted-foreground hidden sm:block">
@@ -270,7 +255,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
         </div>
 
         {/* Range mode toggle */}
-        <div className="flex items-center bg-muted/50 p-0.5 rounded-md border text-[10px]">
+        <div className="flex items-center bg-muted/50 p-0.5 rounded-md border text-[10px] whitespace-nowrap">
           <button
             type="button"
             onClick={() => setRangeMode('next7')}
@@ -282,7 +267,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
             )}
             title={t('analyticsRangeNext7')}
           >
-            {t('analyticsRangeNext7') || '7 дней'}
+            {t('analyticsRangeNext7')}
           </button>
           <button
             type="button"
@@ -295,7 +280,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
             )}
             title={t('analyticsRangeMonSun')}
           >
-            {t('analyticsRangeMonSun') || 'Пн-Вс'}
+            {t('analyticsRangeMonSun')}
           </button>
         </div>
       </div>
@@ -303,7 +288,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
       {/* Metric Selector Pills */}
       <div className="flex items-center justify-between text-[10px] border-b pb-2">
         <span className="text-muted-foreground font-medium uppercase tracking-wider text-[9px]">
-          {t('paramMetric') || 'Метрика'}:
+          {t('paramMetric')}:
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -402,7 +387,7 @@ export const WeeklyOrdersTrendWidget: React.FC<WeeklyOrdersTrendWidgetProps> = (
             {t('analyticsPeakDay')}
           </span>
           <span className="font-bold text-amber-600 dark:text-amber-400 text-xs mt-0.5 block truncate">
-            {peakDay && peakDay.value > 0 ? `${peakDay.fullDayName.slice(0, 2)} (${peakDay.value})` : '—'}
+            {peakDay && peakDay.value > 0 ? `${t('dayWeekdays').split('|')[(peakDay.date.getDay() + 6) % 7]}, ${peakDay.value}` : '—'}
           </span>
         </div>
 

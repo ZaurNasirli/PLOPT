@@ -50,3 +50,18 @@ html.dark[data-design="vedomost"] .fc-root {
   --fc-alt: #2A2F38;
   --fc-alt-stroke: #7D838F;
 }
+/* «Магистраль»: history in asphalt grey, the forecast in sign blue */
+html:not(.dark)[data-design="magistral"] .fc-root {
+  --fc-fact: #A3AEB7;
+  --fc-forecast: #0B57A4;
+  --fc-main: #0B57A4;
+  --fc-alt: #E9EEF2;
+  --fc-alt-stroke: #95A1AB;
+}
+html.dark[data-design="magistral"] .fc-root {
+  --fc-fact: #5F6B76;
+  --fc-forecast: #6DB1F5;
+  --fc-main: #6DB1F5;
+  --fc-alt: #2A323A;
+  --fc-alt-stroke: #7F8B95;
+}

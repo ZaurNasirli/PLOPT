@@ -45,7 +45,7 @@ export const ScenariosPanel: React.FC<ScenariosPanelProps> = ({
           className="w-full p-2.5 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all shadow-xs"
         >
           <Sparkles size={14} />
-          <span>🔮 What-If Анализ (5 vs 6 vs 7 машин)</span>
+          <span>{t('wiTitle')}</span>
         </button>
       )}
 

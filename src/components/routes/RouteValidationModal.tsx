@@ -15,12 +15,12 @@ import {
   ChevronDown,
   ChevronUp
 } from 'lucide-react';
-import { PlanValidationResult, RouteValidationResult } from '../../services/routeValidator';
+import { issueText, PlanValidationResult, RouteValidationResult } from '../../services/routeValidator';
 import { Route, Order, TruckType } from '../../types';
 import { Button, Card, Badge } from '../common/UIComponents';
 import { cn } from '../../lib/utils';
-import { formatDurationMinutes } from '../../services/distanceHelper';
-import { useTranslation } from '../../i18n/I18nContext';
+import { formatHoursMinutes } from '../../services/routeInsights';
+import { useDayText } from '../../day/parts';
 
 interface RouteValidationModalProps {
   isOpen: boolean;
@@ -45,7 +45,8 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
   onRecalculateRoads,
   isCalculatingRoads
 }) => {
-  const { t } = useTranslation();
+  const { t, num, count } = useDayText();
+  const say = (issue: Parameters<typeof issueText>[1]) => issueText({ t, num }, issue);
   const [filter, setFilter] = useState<'all' | 'errors' | 'warnings' | 'valid'>('all');
   const [expandedRouteId, setExpandedRouteId] = useState<string | null>(null);
 
@@ -129,9 +130,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
               </div>
               <div className="text-lg font-bold mt-1">{planResult.totalRoutes}</div>
               <div className="text-[10px] text-muted-foreground mt-0.5">
-                <span className="text-emerald-600 dark:text-emerald-400 font-semibold">{planResult.validRoutesCount} ok</span> •{' '}
-                <span className="text-amber-600 dark:text-amber-400 font-semibold">{planResult.warningRoutesCount} warn</span> •{' '}
-                <span className="text-rose-600 dark:text-rose-400 font-semibold">{planResult.errorRoutesCount} err</span>
+                {t('rvmCounts', { ok: planResult.validRoutesCount, warn: planResult.warningRoutesCount, err: planResult.errorRoutesCount })}
               </div>
             </div>
 
@@ -161,7 +160,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
               </div>
               <div className="text-lg font-bold mt-1">
                 {planResult.duplicateOrdersCount === 0 ? (
-                  <span className="text-emerald-600 dark:text-emerald-400">100% ok</span>
+                  <span>0</span>
                 ) : (
                   <span className="text-rose-600 dark:text-rose-400">{t('rvmDuplicateOrders', { count: planResult.duplicateOrdersCount })}</span>
                 )}
@@ -216,8 +215,8 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
               </div>
               {planResult.globalIssues.map((issue, idx) => (
                 <div key={`global-issue-${issue.message?.slice(0, 15) || 'gi'}-${idx}`} className="flex items-start gap-2 text-muted-foreground pl-5">
-                  <span className="font-semibold text-foreground">• {issue.message}</span>
-                  {issue.detail && <span className="text-[11px] text-muted-foreground">({issue.detail})</span>}
+                  <span className="font-semibold text-foreground">{say(issue).title}</span>
+                  {say(issue).how && <span className="text-muted-foreground">{say(issue).how}</span>}
                 </div>
               ))}
             </div>
@@ -322,7 +321,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                             </span>
                           </div>
                           <div className="text-[11px] text-muted-foreground mt-0.5">
-                            {t('navOrders')}: {result.metrics.orderCount} • {t('rdmTabStores', { count: '' }).trim()}: {result.metrics.storeCount}
+                            {count('dayOrders', result.metrics.orderCount)}, {count('dayStores', result.metrics.storeCount)}
                           </div>
                         </div>
                       </div>
@@ -332,25 +331,18 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                         {result.metrics.roadDistanceKm !== undefined ? (
                           <div>
                             <div className="font-bold text-foreground">
-                              {t('rdmRoadDistance')} {result.metrics.roadDistanceKm} {t('unitKm')}
-                              {result.metrics.roadDurationMin && (
-                                <span className="font-normal text-muted-foreground ml-1">
-                                  ({formatDurationMinutes(result.metrics.roadDurationMin)})
-                                </span>
-                              )}
+                              {num(result.metrics.roadDistanceKm, 1)} {t('unitKm')}
                             </div>
-                            <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                              OSRM 100% • {t('rdmStraightDistance')} {result.metrics.straightDistanceKm} {t('unitKm')}
-                            </div>
+                            {result.metrics.roadDurationMin && (
+                              <div className="text-muted-foreground">
+                                {formatHoursMinutes(result.metrics.roadDurationMin, t('unitHourShort'), t('unitMinShort'))}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <div>
-                            <div className="font-bold text-amber-600 dark:text-amber-400">
-                              {result.metrics.straightDistanceKm} {t('unitKm')} ({t('rdmStraightLineBadge').toLowerCase()})
-                            </div>
-                            <div className="text-[10px] text-amber-600/80">
-                              ⚠ {t('rdmUnavailableStraight')}
-                            </div>
+                            <div className="font-bold">{num(result.metrics.straightDistanceKm, 1)} {t('unitKm')}</div>
+                            <div className="text-amber-700 dark:text-amber-300">{t('rvmStraight')}</div>
                           </div>
                         )}
                       </div>
@@ -376,7 +368,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                           size="icon" 
                           className="h-8 w-8 cursor-pointer"
                           onClick={() => setExpandedRouteId(isExpanded ? null : result.routeId)}
-                          title={isExpanded ? "Collapse" : "Expand"}
+                          title={t('rvmMore')} aria-expanded={isExpanded}
                         >
                           {isExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
                         </Button>
@@ -393,7 +385,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                         )}
                         <span className="text-muted-foreground">{t('rdmWeight')}</span>
                         <span className={cn("font-medium", !result.checks.weightOk && "text-rose-600 font-bold")}>
-                          {Math.round(result.metrics.totalWeight)} / {result.metrics.maxWeight || '—'} {t('unitKg')}
+                          {num(result.metrics.totalWeight)} / {result.metrics.maxWeight ? num(result.metrics.maxWeight) : '—'} {t('unitKg')}
                         </span>
                       </div>
 
@@ -405,7 +397,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                         )}
                         <span className="text-muted-foreground">{t('rdmVolume')}</span>
                         <span className={cn("font-medium", !result.checks.volumeOk && "text-rose-600 font-bold")}>
-                          {Math.round(result.metrics.totalVolume * 10) / 10} / {result.metrics.maxVolume || '—'} {t('unitM3')}
+                          {num(result.metrics.totalVolume, 1)} / {result.metrics.maxVolume ? num(result.metrics.maxVolume, 1) : '—'} {t('unitM3')}
                         </span>
                       </div>
 
@@ -429,7 +421,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                         )}
                         <span className="text-muted-foreground">{t('rvmTracingPill')}</span>
                         <span className="font-medium">
-                          {result.checks.roadDistanceOk ? 'OSRM' : t('rdmStraightLineBadge')}
+                          {result.checks.roadDistanceOk ? t('rvmByRoad') : t('rvmStraight')}
                         </span>
                       </div>
                     </div>
@@ -468,15 +460,12 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
                                     <AlertTriangle size={15} className="text-amber-500 shrink-0 mt-0.5" />
                                   )}
                                   <div>
-                                    <div className="font-semibold">{issue.message}</div>
-                                    {issue.detail && (
-                                      <div className="text-[11px] opacity-80 mt-0.5">{issue.detail}</div>
+                                    <div className="font-semibold">{say(issue).title}</div>
+                                    {say(issue).how && (
+                                      <div className="opacity-85 mt-0.5">{say(issue).how}</div>
                                     )}
                                   </div>
                                 </div>
-                                <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-background/50 shrink-0">
-                                  {issue.severity === 'ERROR' ? t('rdmHasErrors') : t('rdmHasWarnings')}
-                                </span>
                               </div>
                             ))
                           )}
@@ -495,7 +484,7 @@ export const RouteValidationModal: React.FC<RouteValidationModalProps> = ({
               {t('rvmTotalAudited', { routes: planResult.totalRoutes, orders: planResult.totalOrders })}
             </div>
             <Button variant="primary" onClick={onClose}>
-              {t('btnCancel')}
+              {t('btnClose')}
             </Button>
           </div>
         </motion.div>

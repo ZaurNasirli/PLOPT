@@ -1,5 +1,5 @@
 /** Stores page: the store directory shared by Yol, Ritm and Proqnoz. */
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Download, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { cn } from '../lib/utils';
@@ -73,7 +73,7 @@ function readDirectoryFile(data: ArrayBuffer): IncomingStore[] | null {
 
 const has = (v: unknown) => v !== undefined && v !== null && String(v).trim() !== '' && !(typeof v === 'number' && !Number.isFinite(v));
 
-export const DirectoryPage: React.FC = () => {
+export const DirectoryPage: React.FC<{ /** card to open at once (quick search) */ openKey?: string | null; onOpened?: () => void }> = ({ openKey, onOpened }) => {
   const { t } = useTranslation();
   const list = useDirectory();
   const [q, setQ] = useState('');
@@ -106,6 +106,13 @@ export const DirectoryPage: React.FC = () => {
       },
     });
   };
+  useEffect(() => {
+    if (!openKey) return;
+    const r = list.find(x => x.key === openKey);
+    if (r) open(r);
+    onOpened?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openKey]);
   const save = () => {
     if (!edit) return;
     const d = edit.draft;

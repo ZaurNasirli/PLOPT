@@ -1,7 +1,7 @@
 import React from 'react';
 import { Table2, EyeOff, Lock } from 'lucide-react';
 import { RouteInsight } from '../../services/routeInsights';
-import { useTranslation } from '../../i18n/I18nContext';
+import { useDayText } from '../../day/parts';
 import { cn } from '../../lib/utils';
 import { formatHoursMinutes } from '../../services/routeInsights';
 import { LoadBar, RouteBadge, RouteDot, RouteListFilter, RouteListSort, StatusPill, routeBadge } from './RouteViewParts';
@@ -29,7 +29,7 @@ interface RouteSummaryListProps {
 export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
   items, totalCount, selectedRouteId, lockedRouteIds, filter, sort, onSetFilter, onSetSort, onSelect, onHover, onOpenTable, expanded, rich = false
 }) => {
-  const { t } = useTranslation();
+  const { t, num, count } = useDayText();
   const hm = (m: number) => formatHoursMinutes(m, t('unitHourShort'), t('unitMinShort'));
 
   return (
@@ -37,7 +37,7 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
       <div className="px-3 py-2.5 border-b space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[13px] font-bold">
-            {t('rvRoutes')} <span className="text-muted-foreground font-semibold tabular-nums">· {t('rvOf', { shown: items.length, total: totalCount })}</span>
+            {t('rvRoutes')} {items.length !== totalCount || !rich ? <span className="text-muted-foreground font-semibold tabular-nums">{rich ? '' : '· '}{t('rvOf', { shown: items.length, total: totalCount })}</span> : <span className="text-muted-foreground font-semibold tabular-nums">{totalCount}</span>}
           </span>
           <button
             type="button"
@@ -48,8 +48,8 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
             <Table2 size={13} /> {t('rvSummaryTable')}
           </button>
         </div>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex gap-1" role="group" aria-label={t('rvRoutes')}>
+        <div className={cn("flex items-center justify-between gap-2", !rich && "flex-wrap")}>
+          <div className="flex gap-1 shrink-0" role="group" aria-label={t('rvRoutes')}>
             {(['all', 'attention'] as RouteListFilter[]).map(f => (
               <button
                 key={f}
@@ -69,7 +69,7 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
             id="route-list-sort"
             value={sort}
             onChange={e => onSetSort(e.target.value as RouteListSort)}
-            className="h-7 px-1.5 rounded-lg border bg-background text-[12px] font-semibold cursor-pointer"
+            className={cn("h-7 px-1.5 rounded-lg border bg-background text-[12px] font-semibold cursor-pointer", rich && "flex-1 min-w-0 max-w-[190px]")}
             aria-label={t('rvSort')}
           >
             <option value="num">{t('rvSortNum')}</option>
@@ -119,19 +119,17 @@ export const RouteSummaryList: React.FC<RouteSummaryListProps> = ({
                     !i.route.isVisible && 'opacity-55'
                   )}
                 >
-                  <RouteBadge color={i.route.color} label={routeBadge(i.route.name, idx + 1)} className="mt-0.5" />
-                  <span className="min-w-0">
-                    <span className="flex items-center gap-1.5 min-w-0">
-                      <span className="font-semibold text-[13.5px] truncate" title={i.route.name}>{i.route.name}</span>
-                      {marks}
-                    </span>
-                    <span className="block mt-0.5 text-[12px] text-muted-foreground tabular-nums truncate">
-                      {i.stopsCount} {t('rvStops')} · {i.km} {t('unitKm')} · {hm(i.totalMin)}
-                    </span>
-                    {i.status !== 'ok' && <StatusPill status={i.status} className="mt-1" />}
+                  <RouteBadge color={i.route.color} label={routeBadge(i.route.name, idx + 1)} className="mt-0.5 row-span-2" />
+                  <span className="flex items-center gap-1.5 min-w-0 pt-px">
+                    <span className="font-semibold text-[13.5px] truncate" title={i.route.name}>{i.route.driverName || i.route.name}</span>
+                    {marks}
                   </span>
                   <span className="w-[92px] pt-0.5">
                     <LoadBar pct={i.loadPct} status={i.status} />
+                  </span>
+                  <span className="col-start-2 col-span-2 min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums">
+                    {count('dayStores', i.stopsCount)}, {num(i.km, 1)} {t('unitKm')}, {hm(i.totalMin)}
+                    {i.status !== 'ok' && <StatusPill status={i.status} />}
                   </span>
                 </li>
               ) : (

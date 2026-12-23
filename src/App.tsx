@@ -9,7 +9,7 @@ import {
   Layers, Navigation, Info, Play, FileSpreadsheet, MousePointer2, BarChart2, Save, Truck, TrendingUp, AlertTriangle, Maximize2, Clock, Check, Wand2, ArrowRight,
   Settings, HelpCircle, LayoutDashboard, Calendar, CheckSquare, Square, Sliders, History, Activity, Sparkles, RefreshCw, RotateCcw,
   ShieldCheck, CheckCircle2, AlertOctagon, Tag, Store as StoreIcon, Building2, Smartphone, Construction,
-  ArrowLeftRight, BookOpen,
+  ArrowLeftRight, BookOpen, FileText, Languages, ListOrdered, Palette, PackageX, Printer, Monitor,
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { motion, AnimatePresence } from 'motion/react';
@@ -30,12 +30,14 @@ import { NightRouteCard } from './components/routes/NightRouteCard';
 import { RouteRibbon } from './components/routes/RouteRibbon';
 import { RouteInlineDetail } from './components/routes/RouteInlineDetail';
 import { PlanSummary } from './components/routes/PlanSummary';
-import { RouteTimeline, parseClock } from './components/routes/RouteTimeline';
+import { RouteTimeline } from './components/routes/RouteTimeline';
+import { clock, parseClock } from './services/stopTimes';
 import { RouteTimeDetail } from './components/routes/RouteTimeDetail';
-import { DESIGN_PREFERS_DARK, DesignId, designMarkerTheme, getDesign, setDesign, useDesign } from './design/design';
+import { DESIGN_PREFERS_DARK, DesignId, designMarkerTheme, getDesign, setDesign, useDesign, LookBefore, hasRail, DESIGNS } from './design/design';
 import { DesignPicker } from './design/DesignPicker';
 import { RouteSummaryTable } from './components/routes/RouteSummaryTable';
-import { AlgorithmSelector } from './components/AlgorithmSelector';
+import { getPlanningMethod } from './data/algorithmsData';
+import { dayText } from './day/parts';
 import { BulkActionsMenu } from './components/BulkActionsMenu';
 import { RouterModal } from './components/RouterModal';
 import { MOCK_ORDERS, WAREHOUSE_LOCATION } from './mockData';
@@ -47,6 +49,7 @@ import {
   optimizeRoute2Opt, optimizeRouteNearestNeighbor, optimizeRouteGreedy, getRouteTotalDistance, getDistanceMatrix
 } from './services/routingService';
 import { peakLoad } from './services/loadProfile';
+import { normalizeDateStr, parseOrderDate } from './services/orderDates';
 import { splitOversizedOrders } from './services/orderSplit';
 import { expandImportedTransfers, isPickup, normalizeTransferRoutes, withPartners, withoutOrphanPickups } from './services/transfers';
 
@@ -57,7 +60,7 @@ import { RouteHistoryPanel } from './components/RouteHistoryPanel';
 import { VersionCompareModal } from './components/VersionCompareModal';
 import { EnhancedKpiView } from './components/EnhancedKpiView';
 import { OptimizationDiffModal } from './components/OptimizationDiffModal';
-import { routeHistoryService, RouteHistoryEntry } from './services/routeHistoryService';
+import { routeHistoryService, RouteHistoryEntry, type RouteHistoryActionType } from './services/routeHistoryService';
 
 // Modular Components
 import { RoutesManagementPanel } from './components/routes/RoutesManagementPanel';
@@ -74,21 +77,35 @@ import { StoreCard } from './components/orders/StoreCard';
 import { DropdownFilter, FilterItem, StatBlock, DataValue } from './components/orders/OrderFilterComponents';
 import { ExcelMappingModal, REQUIRED_FIELDS } from './components/excel/ExcelMappingModal';
 import { AddTransferModal } from './components/orders/AddTransferModal';
+import { LookCard } from './design/LookCard';
+import { Logo } from './design/Logo';
+import { ModuleBoundary } from './components/common/ModuleBoundary';
+import { Toast, type ToastMessage } from './components/common/Toast';
+import type { SearchAction } from './search/QuickSearch';
+import { dayClock } from './day/dayClock';
 import { ModuleGuideModal, GuideModule } from './components/help/ModuleGuideModal';
 import { MapView } from './components/map/MapView';
 import { StreetHighlightPanel } from './components/streets/StreetHighlightPanel';
 import { LanguageSelector } from './components/common/LanguageSelector';
-import { AndroidMobileLayout } from './components/mobile/AndroidMobileLayout';
+import { AndroidMobileLayout, MobileTab } from './components/mobile/AndroidMobileLayout';
+import { SUPPORTED_LANGUAGES } from './i18n/types';
 import { AndroidDeviceFrame } from './components/mobile/AndroidDeviceFrame';
 import { useTranslation } from './i18n/I18nContext';
 import { ensureRotaLoaded, rotaStore, useRotaWorkspace } from './rota/store/workspace';
 import { applyIncoming, directoryStore, findConflicts, findRecord, IncomingStore, useDirectory } from './directory/directory';
 import { askDirectoryConflicts, DirectoryConflictHost } from './directory/ConflictDialog';
 import { DirectoryPage } from './directory/DirectoryPage';
+import { applyPlanChange } from './day/applyChange';
+import type { PlanChange } from './day/advice';
 
 // The Rota planning module is loaded only when its page is opened
 const RotaModule = React.lazy(() => import('./rota/RotaModule'));
 const ForecastPage = React.lazy(() => import('./forecast/ForecastPage'));
+const DayPage = React.lazy(() => import('./day/DayPage'));
+const DriverSheets = React.lazy(() => import('./sheets/DriverSheets'));
+const QuickSearch = React.lazy(() => import('./search/QuickSearch'));
+/** the instruction that belongs to a page */
+const PAGE_GUIDE: Record<AppPage, GuideModule> = { home: 'gun', routing: 'yol', rota: 'ritm', forecast: 'proqnoz', stores: 'magazalar' };
 import { 
   getStreetByClick, 
   findOrdersInBrush, 
@@ -155,85 +172,6 @@ const isPointInPolygon = (point: [number, number], polygon: [number, number][]) 
     if (intersect) inside = !inside;
   }
   return inside;
-};
-
-// Robust date string normalizer to DD.MM.YYYY
-const normalizeDateStr = (val: any): string => {
-  if (val === null || val === undefined) return '';
-  // If Date object
-  if (val instanceof Date) {
-    if (isNaN(val.getTime())) return '';
-    return `${String(val.getDate()).padStart(2, '0')}.${String(val.getMonth() + 1).padStart(2, '0')}.${val.getFullYear()}`;
-  }
-  // If Excel serial number
-  if (typeof val === 'number' && val > 20000 && val < 60000) {
-    try {
-      const date = new Date(Math.round((val - 25569) * 86400 * 1000));
-      if (!isNaN(date.getTime())) {
-        return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}.${date.getUTCFullYear()}`;
-      }
-    } catch (e) {}
-  }
-  const str = String(val).trim();
-  if (!str || str === '-' || str.toLowerCase() === 'null' || str.toLowerCase() === 'undefined') return '';
-
-  // Numeric string Excel serial (e.g., "45480")
-  if (/^\d{5}$/.test(str)) {
-    const num = Number(str);
-    if (num > 20000 && num < 60000) {
-      try {
-        const date = new Date(Math.round((num - 25569) * 86400 * 1000));
-        if (!isNaN(date.getTime())) {
-          return `${String(date.getUTCDate()).padStart(2, '0')}.${String(date.getUTCMonth() + 1).padStart(2, '0')}.${date.getUTCFullYear()}`;
-        }
-      } catch (e) {}
-    }
-  }
-
-  // DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY (with optional time)
-  const dmy = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})/);
-  if (dmy) {
-    const day = String(parseInt(dmy[1], 10)).padStart(2, '0');
-    const month = String(parseInt(dmy[2], 10)).padStart(2, '0');
-    const year = dmy[3];
-    return `${day}.${month}.${year}`;
-  }
-
-  // YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD (with optional time)
-  const ymd = str.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
-  if (ymd) {
-    const year = ymd[1];
-    const month = String(parseInt(ymd[2], 10)).padStart(2, '0');
-    const day = String(parseInt(ymd[3], 10)).padStart(2, '0');
-    return `${day}.${month}.${year}`;
-  }
-
-  // Fallback native Date parse
-  try {
-    const parsed = new Date(str);
-    if (!isNaN(parsed.getTime())) {
-      return `${String(parsed.getDate()).padStart(2, '0')}.${String(parsed.getMonth() + 1).padStart(2, '0')}.${parsed.getFullYear()}`;
-    }
-  } catch (e) {}
-
-  return str;
-};
-
-// Robust date parser returning start-of-day Date object
-const parseOrderDate = (dateStr: string | undefined | null): Date | null => {
-  if (!dateStr) return null;
-  const norm = normalizeDateStr(dateStr);
-  if (!norm) return null;
-  const dmy = norm.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
-  if (dmy) {
-    const day = parseInt(dmy[1], 10);
-    const month = parseInt(dmy[2], 10) - 1;
-    const year = parseInt(dmy[3], 10);
-    const d = new Date(year, month, day);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  const parsed = new Date(dateStr);
-  return isNaN(parsed.getTime()) ? null : new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
 };
 
 // --- Components ---
@@ -347,6 +285,10 @@ const DEFAULT_TRUCK_TYPES: TruckType[] = [
   { id: 'truck-3', name: 'Грузовик 5.0т', maxWeight: 5000, maxVolume: 30, rank: 3 }
 ];
 
+/** home = «Gün» */
+const APP_PAGES = ['home', 'routing', 'rota', 'forecast', 'stores'] as const;
+export type AppPage = typeof APP_PAGES[number];
+
 export type LeftPanelTab = 'stores' | 'routes' | 'history' | 'analytics' | 'streets' | 'barriers' | 'scenarios';
 
 /**
@@ -374,13 +316,21 @@ function safeSetStorageItem(key: string, value: string): boolean {
       localStorage.setItem(key, value);
       return true;
     } catch {
+      // still no room: the oldest steps of the history go, the plan itself must be saved
+      while (routeHistoryService.giveBack()) {
+        try {
+          localStorage.setItem(key, value);
+          return true;
+        } catch { /* one more half */ }
+      }
       return false;
     }
   }
 }
 
 export default function App() {
-  const { t, language } = useTranslation();
+  const { t, language, setLanguage } = useTranslation();
+  const dayWords = dayText(language, t);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(() => {
     try { const v = localStorage.getItem('app_theme'); if (v === 'dark') return true; if (v === 'light') return false; } catch { /* storage unavailable */ }
     return DESIGN_PREFERS_DARK[getDesign()]; // no saved choice yet: the design's own look
@@ -393,8 +343,8 @@ export default function App() {
   const pickDesign = (next: DesignId) => {
     setDesign(next);
     setIsDarkMode(DESIGN_PREFERS_DARK[next]);
-    // «Каспий» shows a ready plan as its list of routes
-    if (next === 'caspian' && routes.length > 0) setLeftPanelTab('routes');
+    // the designs with a rail show a ready plan as its list of routes
+    if (hasRail(next) && routes.length > 0) setLeftPanelTab('routes');
   };
   const [orders, setOrders] = useState<Order[]>(() => {
     try {
@@ -431,50 +381,52 @@ export default function App() {
   });
   const [isAutosaving, setIsAutosaving] = useState(false);
 
-  // Latest state for the autosave timer (the interval must not be reset on every change,
-  // otherwise it never fires while the user keeps editing)
+  // The work is saved a moment after every change, and at once when the tab is hidden or closed:
+  // phones close a hidden tab without a word
   const autosaveStateRef = useRef({ orders, routes });
   autosaveStateRef.current = { orders, routes };
+  const savedStateRef = useRef({ orders, routes });
+  const saveWork = useCallback(() => {
+    const { orders, routes } = autosaveStateRef.current;
+    if (orders === savedStateRef.current.orders && routes === savedStateRef.current.routes) return;
+    try {
+      const stored = [
+        safeSetStorageItem('autosave_orders_v1', JSON.stringify(orders)),
+        safeSetStorageItem('autosave_routes_v1', JSON.stringify(sanitizeRoutesForStorage(routes))),
+      ];
+      if (stored.includes(false)) return; // no room: tried again at the next change
+      savedStateRef.current = { orders, routes };
+      const at = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+      safeSetStorageItem('autosave_timestamp_v1', at);
+      setLastAutosaveTime(at);
+      setIsAutosaving(true);
+      setTimeout(() => setIsAutosaving(false), 1500);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
-  // Autosave orders and routes state every 30 seconds for protection against accidental tab closure
+  // counted from the first unsaved change: road lines arrive one after another and would put the saving off again and again
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const saveStateToStorage = () => {
-      try {
-        const { orders, routes } = autosaveStateRef.current;
-        const sanitizedRoutes = sanitizeRoutesForStorage(routes);
-        safeSetStorageItem('autosave_orders_v1', JSON.stringify(orders));
-        safeSetStorageItem('autosave_routes_v1', JSON.stringify(sanitizedRoutes));
-        const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-        safeSetStorageItem('autosave_timestamp_v1', nowStr);
-        setLastAutosaveTime(nowStr);
-        setIsAutosaving(true);
-        setTimeout(() => setIsAutosaving(false), 2000);
-      } catch {
-        // ignore storage errors
-      }
-    };
+    if (saveTimer.current) return;
+    saveTimer.current = setTimeout(() => { saveTimer.current = null; saveWork(); }, 1200);
+  }, [orders, routes, saveWork]);
 
-    // Save every 30 seconds
-    const interval = setInterval(saveStateToStorage, 30000);
-
-    // Save beforeunload to guarantee persistence when tab is closed
-    const handleBeforeUnload = () => {
-      try {
-        const { orders, routes } = autosaveStateRef.current;
-        const sanitizedRoutes = sanitizeRoutesForStorage(routes);
-        safeSetStorageItem('autosave_orders_v1', JSON.stringify(orders));
-        safeSetStorageItem('autosave_routes_v1', JSON.stringify(sanitizedRoutes));
-        safeSetStorageItem('autosave_timestamp_v1', new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
-      } catch {}
-    };
-
-    window.addEventListener('beforeunload', handleBeforeUnload);
-
+  useEffect(() => {
+    const onVisibility = () => { if (document.visibilityState === 'hidden') saveWork(); };
+    // for someone who edits without a pause
+    const interval = setInterval(saveWork, 30000);
+    window.addEventListener('beforeunload', saveWork);
+    window.addEventListener('pagehide', saveWork);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       clearInterval(interval);
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('beforeunload', saveWork);
+      window.removeEventListener('pagehide', saveWork);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, []);
+  }, [saveWork]);
 
   // Global Ctrl+Z / Cmd+Z Undo hotkey
   useEffect(() => {
@@ -489,15 +441,14 @@ export default function App() {
         if (undoData) {
           setRoutes(undoData.routes);
           setOrders(undoData.orders);
-          setSaveNotification(`Откат действия: "${undoData.entryTitle}"`);
-          setTimeout(() => setSaveNotification(null), 3000);
+          say(t('msUndone', { name: undoData.entryTitle }));
         }
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [t]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [isValidationModalOpen, setIsValidationModalOpen] = useState(false);
@@ -785,7 +736,16 @@ export default function App() {
   });
   const [selectedAlgorithm, setSelectedAlgorithm] = useState<string>('smart_logistics');
   const [isRouting, setIsRouting] = useState(false);
+  /** Number of the calculation that may change the plan: a cancelled one finishes in the background and its result is dropped */
+  const routingRun = useRef(0);
+  const cancelRouting = () => {
+    routingRun.current += 1;
+    setIsRouting(false);
+    say(t('msPlanCancelled'));
+  };
   const [isCalculatingGeometry, setIsCalculatingGeometry] = useState(false);
+  /** after a reload the road lines are drawn again in the background */
+  const [isRedrawing, setIsRedrawing] = useState(false);
   const [routingProgress, setRoutingProgress] = useState({ percent: 0, message: '', logs: [] as string[] });
 
   // Route Versions
@@ -902,10 +862,15 @@ export default function App() {
     ];
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeDirectory.length, roadCacheVersion, language]);
-  const [currentPage, setCurrentPage] = useState<'home' | 'routing' | 'rota' | 'forecast' | 'stores'>('routing');
+  // «Gün» (home) on the first visit, then the page that was open last
+  const [currentPage, setCurrentPage] = useState<AppPage>(() => {
+    try { const v = localStorage.getItem('app_page'); if (v && (APP_PAGES as readonly string[]).includes(v)) return v as AppPage; } catch { /* storage unavailable */ }
+    return 'home';
+  });
+  useEffect(() => { try { localStorage.setItem('app_page', currentPage); } catch { /* storage unavailable */ } }, [currentPage]);
   const [isTopCollapsed, setIsTopCollapsed] = useState(false);
   const [showFullAnalytics, setShowFullAnalytics] = useState(false);
-  const [leftPanelTab, setLeftPanelTab] = useState<LeftPanelTab>('stores');
+  const [leftPanelTab, setLeftPanelTab] = useState<LeftPanelTab>(() => (hasRail(getDesign()) && routes.length > 0 ? 'routes' : 'stores'));
   const [compareEntry, setCompareEntry] = useState<RouteHistoryEntry | null>(null);
   const [isCompareModalOpen, setIsCompareModalOpen] = useState(false);
   const [optimizationDiffEntry, setOptimizationDiffEntry] = useState<RouteHistoryEntry | null>(null);
@@ -943,7 +908,7 @@ export default function App() {
     } catch {
       // ignore
     }
-    return false;
+    return true;
   });
 
   const handleSetViewFormat = (format: 'desktop' | 'mobile') => {
@@ -982,11 +947,9 @@ export default function App() {
     if (undoData) {
       setRoutes(undoData.routes);
       setOrders(undoData.orders);
-      setSaveNotification(`Откат действия: "${undoData.entryTitle}"`);
-      setTimeout(() => setSaveNotification(null), 3000);
+      say(t('msUndone', { name: undoData.entryTitle }));
     } else {
-      setSaveNotification('Нет записанных действий для отката');
-      setTimeout(() => setSaveNotification(null), 2000);
+      say(t('msNothingToUndo'), 'bad');
     }
   };
 
@@ -1004,18 +967,18 @@ export default function App() {
     try {
       const result = await getStreetByClick(lat, lng, orders);
       if (!result) {
-        setSaveNotification('В этой точке не удалось определить название улицы. Попробуйте кликнуть ближе к проезжей части.');
-        setTimeout(() => setSaveNotification(null), 4000);
+        say(t('msStreetUnknown'), 'bad');
         return;
       }
 
+      const streetName = result.name || t('spUnnamed');
       const matchedOrderIds = result.orders.map(o => o.id);
       const colors = ['#06b6d4', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#3b82f6'];
       const randomColor = colors[Math.floor(Math.random() * colors.length)];
 
       const newHighlight: StreetHighlight = {
         id: `street-${Date.now()}`,
-        name: result.name,
+        name: streetName,
         color: randomColor,
         coordinates: result.coordinates,
         orderIds: matchedOrderIds,
@@ -1028,14 +991,12 @@ export default function App() {
 
       if (matchedOrderIds.length > 0) {
         setSelectedOrderIds(prev => Array.from(new Set([...prev, ...matchedOrderIds])));
-        setSaveNotification(`Выбрана улица кликом: ${result.name} (${matchedOrderIds.length} заказов выбрано)`);
+        say(t('msStreetPickedOrders', { name: streetName, n: matchedOrderIds.length }));
       } else {
-        setSaveNotification(`Выбрана улица: ${result.name}`);
+        say(t('msStreetPicked', { name: streetName }));
       }
-      setTimeout(() => setSaveNotification(null), 4000);
     } catch {
-      setSaveNotification('Ошибка при определении улицы по координатам');
-      setTimeout(() => setSaveNotification(null), 3000);
+      say(t('msStreetFailed'), 'bad');
     } finally {
       setIsClickingStreetLoading(false);
     }
@@ -1052,15 +1013,13 @@ export default function App() {
 
   const handleBrushComplete = () => {
     if (currentBrushOrderIds.length > 0) {
-      setSaveNotification(`Мазок кисти: захвачено ${currentBrushOrderIds.length} заказов. Нажмите "Сохранить", чтобы добавить в список.`);
-      setTimeout(() => setSaveNotification(null), 3500);
+      say(t('msBrushCaught', { n: currentBrushOrderIds.length }));
     }
   };
 
   const handleSaveCurrentBrushAsStreet = (customName?: string) => {
     if (currentBrushTrail.length === 0) {
-      setSaveNotification('Сначала проведите кистью по карте!');
-      setTimeout(() => setSaveNotification(null), 3000);
+      say(t('msBrushFirst'), 'bad');
       return;
     }
 
@@ -1068,7 +1027,7 @@ export default function App() {
       currentBrushTrail,
       brushRadiusMeters,
       orders,
-      customName
+      customName || t('spBrushName', { n: streetHighlights.filter(s => s.source === 'brush').length + 1 })
     );
 
     setStreetHighlights(prev => [newHighlight, ...prev]);
@@ -1077,8 +1036,7 @@ export default function App() {
       setSelectedOrderIds(prev => Array.from(new Set([...prev, ...(newHighlight.orderIds || [])])));
     }
 
-    setSaveNotification(`Выделение кистью сохранено: "${newHighlight.name}" (${newHighlight.orderIds?.length || 0} заказов)`);
-    setTimeout(() => setSaveNotification(null), 4000);
+    say(t('msBrushSaved', { name: newHighlight.name, n: newHighlight.orderIds?.length || 0 }));
 
     setCurrentBrushTrail([]);
     setCurrentBrushOrderIds([]);
@@ -1087,8 +1045,7 @@ export default function App() {
   const handleClearCurrentBrush = () => {
     setCurrentBrushTrail([]);
     setCurrentBrushOrderIds([]);
-    setSaveNotification('Мазок кисти очищен');
-    setTimeout(() => setSaveNotification(null), 2500);
+    say(t('msBrushCleared'));
   };
 
   const handleToggleStreetVisibility = (id: string) => {
@@ -1106,14 +1063,13 @@ export default function App() {
   const handleAddGroup = (name: string, color: string): StreetGroup => {
     const newGroup: StreetGroup = {
       id: `group-${Date.now()}`,
-      name: name.trim() || `Группа ${streetGroups.length + 1}`,
+      name: name.trim() || t('msGroupDefault', { n: streetGroups.length + 1 }),
       color: color || '#3b82f6',
       createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       isCollapsed: false
     };
     setStreetGroups(prev => [...prev, newGroup]);
-    setSaveNotification(`Создана группа: "${newGroup.name}"`);
-    setTimeout(() => setSaveNotification(null), 2500);
+    say(t('msGroupCreated', { name: newGroup.name }));
     return newGroup;
   };
 
@@ -1142,8 +1098,7 @@ export default function App() {
     } else {
       setStreetHighlights(prev => prev.map(s => s.groupId === groupId ? { ...s, groupId: undefined } : s));
     }
-    setSaveNotification('Группа удалена');
-    setTimeout(() => setSaveNotification(null), 2500);
+    say(t('msGroupDeleted'));
   };
 
   const handleAssignStreetToGroup = (streetId: string, groupId?: string) => {
@@ -1172,14 +1127,12 @@ export default function App() {
       }
       return s;
     }));
-    setSaveNotification(`${streetIds.length} улиц перенесено ${targetGroup ? `в группу "${targetGroup.name}"` : 'в "Без группы"'}`);
-    setTimeout(() => setSaveNotification(null), 3000);
+    say(targetGroup ? t('msStreetsMoved', { n: streetIds.length, name: targetGroup.name }) : t('msStreetsUngrouped', { n: streetIds.length }));
   };
 
   const handleSelectStreetOrders = (orderIds: string[]) => {
     setSelectedOrderIds(prev => Array.from(new Set([...prev, ...orderIds])));
-    setSaveNotification(`Выбрано ${orderIds.length} заказов с улицы`);
-    setTimeout(() => setSaveNotification(null), 3000);
+    say(t('msStreetOrders', { n: orderIds.length }));
   };
 
   const handleOptimizeAll = async () => {
@@ -1228,11 +1181,12 @@ export default function App() {
       }
       
       setRoutes(updatedRoutes);
-      setSaveNotification('Все маршруты успешно оптимизированы (Склад → Магазины → Склад)!');
+      say(t('msOrderImproved'));
       
       const historyEntry = routeHistoryService.recordChange({
-        action: '2-Opt Оптимизация порядка точек',
-        description: `Оптимизирована геометрия и порядок для ${updatedRoutes.length} маршрутов`,
+        action: t('hsOrderImproved'),
+        actionType: 'mass_optimized',
+        description: t('hsRoutesN', { n: updatedRoutes.length }),
         routesBefore: prevRoutes,
         routesAfter: updatedRoutes,
         ordersBefore: prevOrders,
@@ -1241,46 +1195,45 @@ export default function App() {
       });
       setOptimizationDiffEntry(historyEntry);
 
-      setTimeout(() => setSaveNotification(null), 3000);
     } catch {
-      setSaveNotification('Не удалось завершить оптимизацию всех маршрутов');
+      say(t('msOrderFailed'), 'bad');
     } finally {
       setIsOptimizingAll(false);
     }
   };
 
+  /** Measures these routes by road, three at a time. A route changed meanwhile keeps its own way */
+  const roadJobs = useRef(0);
+  const measureByRoad = async (list: Route[], ofOrders: Order[]): Promise<number> => {
+    const byId = new Map(ofOrders.map(o => [o.id, o]));
+    const queue = [...list];
+    let measured = 0;
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        const { id, orderIds } = next;
+        const stops = orderIds.map(o => byId.get(o)).filter((o): o is Order => Boolean(o));
+        if (stops.length === 0) continue;
+        const key = orderIds.join();
+        try {
+          const nav = await getRouteNavDetails([WAREHOUSE_LOCATION, ...stops.map(o => ({ lat: o.lat, lng: o.lng })), WAREHOUSE_LOCATION]);
+          setRoutes(prev => prev.map(r => (r.id === id && r.orderIds.join() === key ? applyNavDetailsToRoute(r, stops, nav) : r)));
+          if (nav.isRealRoad) measured++;
+        } catch { /* the route keeps its straight way */ }
+      }
+    };
+    roadJobs.current += 1;
+    setIsCalculatingGeometry(true);
+    await Promise.all([worker(), worker(), worker()]);
+    roadJobs.current -= 1;
+    if (roadJobs.current === 0) setIsCalculatingGeometry(false);
+    return measured;
+  };
+
   const handleRecalculateAllRoadGeometry = async () => {
     if (routes.length === 0 || isCalculatingGeometry) return;
-    setIsCalculatingGeometry(true);
-    setSaveNotification('Прокладка реальных навигационных линий OSRM (Склад → Магазины → Склад)...');
-    const orderMap = new Map(orders.map(o => [o.id, o]));
-    
-    let updatedCount = 0;
-    for (const route of routes) {
-      const routeOrders = route.orderIds
-        .map(id => orderMap.get(id))
-        .filter((o): o is Order => Boolean(o));
-      if (routeOrders.length === 0) continue;
-
-      const points = [
-        WAREHOUSE_LOCATION,
-        ...routeOrders.map(o => ({ lat: o.lat, lng: o.lng })),
-        WAREHOUSE_LOCATION
-      ];
-
-      try {
-        const nav = await getRouteNavDetails(points);
-        setRoutes(prev => prev.map(r => r.id === route.id ? applyNavDetailsToRoute(r, routeOrders, nav) : r));
-        if (nav.isRealRoad) updatedCount++;
-      } catch {
-        // fallback already preserved on route
-      }
-      await new Promise(r => setTimeout(r, 60));
-    }
-
-    setIsCalculatingGeometry(false);
-    setSaveNotification(`Навигационные линии обновлены: ${updatedCount} из ${routes.length} по реальным дорогам!`);
-    setTimeout(() => setSaveNotification(null), 3500);
+    say(t('msRoadsStart'));
+    const measured = await measureByRoad(routes, orders);
+    say(t('msRoadsDone', { a: measured, b: routes.length }));
   };
 
   // --- Road barrier handlers ---
@@ -1317,9 +1270,9 @@ export default function App() {
         name: snap?.name || t('barrierDefaultName', { n: prev.length + 1 })
       }]);
       if (!snap) {
-        setSaveNotification('Не удалось привязать барьер к дороге (сервер Valhalla недоступен) — он поставлен в точку клика');
+        say(t('msBarrierNoRoad'), 'bad');
       } else if (calculateDistance(lat, lng, snap.lat, snap.lng) > 0.12) {
-        setSaveNotification('Барьер привязан к ближайшей дороге в ' + Math.round(calculateDistance(lat, lng, snap.lat, snap.lng) * 1000) + ' м от клика');
+        say(t('msBarrierMoved', { n: Math.round(calculateDistance(lat, lng, snap.lat, snap.lng) * 1000) }));
       }
     } finally {
       setIsPlacingBarrier(false);
@@ -1337,7 +1290,7 @@ export default function App() {
       id: `barrier-${Date.now()}`, kind: 'street', name: street.name, isActive: true, createdAt: barrierTimestamp(),
       lat: lines[0][0][0], lng: lines[0][0][1], path: lines
     }]);
-    setSaveNotification(`Улица «${street.name}» закрыта для проезда`);
+    say(t('msStreetClosed', { name: street.name }));
   };
 
   const handleToggleBarrier = (id: string) =>
@@ -1347,7 +1300,7 @@ export default function App() {
     setBarriers(prev => prev.map(b => b.id === id ? { ...b, name } : b));
   const handleClearBarriers = () => {
     if (barriers.length === 0) return;
-    if (window.confirm(`Удалить все барьеры (${barriers.length})?`)) setBarriers([]);
+    if (window.confirm(t('msBarriersAsk', { n: barriers.length }))) setBarriers([]);
   };
   const handleFocusBarrier = (b: RoadBarrier) =>
     setMapFocusPoint({ lat: b.lat, lng: b.lng, zoom: b.kind === 'zone' ? 15 : 17, ts: Date.now() });
@@ -1391,9 +1344,7 @@ export default function App() {
     }
     setIsRebuildingBarrierRoutes(false);
     if (active.length > 0) {
-      setSaveNotification(
-        `Линии маршрутов перестроены: в объезд ${detours}` + (blocked > 0 ? `, через барьер (объезд не найден) ${blocked}` : '')
-      );
+      say(t(blocked > 0 ? 'msDetourBlocked' : 'msDetour', { n: detours, m: blocked }), blocked > 0 ? 'bad' : undefined);
     }
   };
 
@@ -1482,7 +1433,9 @@ export default function App() {
     XLSX.writeFile(wb, 'analytics_report.xlsx');
   };
 
-  const handleRunRouting = async () => {
+  /** `options` come from «Gün» only (this function is also used as a click handler and then gets an event) */
+  const handleRunRouting = async (options?: unknown) => {
+    const day = options && typeof options === 'object' && Array.isArray((options as { dayOrders?: Order[] }).dayOrders) ? (options as { dayOrders: Order[] }).dayOrders : null;
     const algo = selectedAlgorithm || 'smart_logistics';
     if (!selectedAlgorithm) {
       setSelectedAlgorithm('smart_logistics');
@@ -1494,6 +1447,11 @@ export default function App() {
     // Get orders that match current filters (prefer not-in-route first)
     const filteredStoreNames = new Set(filteredStores.map(s => s.name));
     let availableOrders = filteredOrders.filter(o => o.status === 'not-in-route');
+
+    if (day) {
+      const open = day.filter(o => o.status === 'not-in-route');
+      availableOrders = open.length > 0 ? open : day;
+    }
 
     // If all matching orders are already in a route (e.g. re-running routing with another algorithm),
     // allow re-routing all filtered orders, or all non-delivered orders if status filter hid them
@@ -1517,9 +1475,7 @@ export default function App() {
     availableOrders = withoutOrphanPickups(withPartners(availableOrders, orders).filter(o => !lockedOrderIds.has(o.id)));
 
     if (availableOrders.length === 0) {
-      setSaveNotification(lockedSkipped > 0
-        ? 'Все выбранные заказы находятся в заблокированных маршрутах — пересчитывать нечего'
-        : 'Нет доступных заказов для маршрутизации (проверьте фильтры магазинов и дат)');
+      say(lockedSkipped > 0 ? t('msAllLocked') : t('msNoOrders'), 'bad');
       return;
     }
 
@@ -1537,10 +1493,12 @@ export default function App() {
       }
     }
 
+    const run = ++routingRun.current;
     setIsRouting(true);
-    setRoutingProgress({ percent: 0, message: 'Подготовка данных...', logs: ['Запуск алгоритма: ' + algo, ...(splitNote ? [splitNote] : [])] });
+    setRoutingProgress({ percent: 0, message: '', logs: [] });
     
     const onProgress = (update: ProgressUpdate) => {
+      if (run !== routingRun.current) return;
       setRoutingProgress(prev => ({
         percent: update.percent,
         message: update.message,
@@ -1560,7 +1518,6 @@ export default function App() {
         limits.lockedStops = locked;
       }
 
-      const start = Date.now();
       // SMART, SISR and HGS fold every pickup into its drop themselves; the other routers get the drops only,
       // and the pickups are put into the same routes right after (normalizeTransferRoutes below)
       const allRouted = availableOrders;
@@ -1643,11 +1600,12 @@ export default function App() {
 
       }
       // every router: pickup and drop of a transfer in one route, the pickup first
+      if (run !== routingRun.current) return; // cancelled while it was being calculated: the plan stays as it is
       const transferFix = normalizeTransferRoutes(resultRoutes, allRouted, WAREHOUSE_LOCATION, { polish: !matrixRouter });
       resultRoutes = transferFix.routes;
 
       if (resultRoutes.length === 0) {
-        setSaveNotification('Не удалось сформировать маршруты. Проверьте лимиты веса/объема транспорта.');
+        say(t('msPlanFailed'), 'bad');
         setIsRouting(false);
         return;
       }
@@ -1673,109 +1631,104 @@ export default function App() {
 
       setRoutes(finalRoutes);
       setOrders(finalOrders);
-      // «Каспий» and «Ведомость»: the new plan opens as the list of routes
-      if (getDesign() === 'caspian' || getDesign() === 'vedomost') setLeftPanelTab('routes');
+      // «Магистраль», «Каспий» and «Ведомость»: the new plan opens as the list of routes
+      if (hasRail(getDesign()) || getDesign() === 'vedomost') setLeftPanelTab('routes');
 
       // Record in history & trigger optimization comparison modal
       const historyEntry = routeHistoryService.recordChange({
-        action: `Оптимизация (${algo})`,
-        description: `Сформировано ${resultRoutes.length} маршрут(ов) по алгоритму "${algo}"`,
+        action: t('hsNewPlan', { algo: algo === 'ai_mode' ? t('rmAiTitle') : getPlanningMethod(algo)?.name ?? algo }),
+        actionType: 'mass_optimized',
+        description: t('hsRoutesN', { n: resultRoutes.length }),
         routesBefore: prevRoutes,
         routesAfter: finalRoutes,
         ordersBefore: prevOrders,
         ordersAfter: finalOrders,
         source: 'optimization'
       });
-      setOptimizationDiffEntry(historyEntry);
+      if (!day) setOptimizationDiffEntry(historyEntry);
 
-      onProgress({ percent: 100, message: `Маршрутизация завершена! Сформировано ${resultRoutes.length} маршрут(ов).` });
-      setSaveNotification((shortageText
-        ? `Создано ${resultRoutes.length} маршрут(ов). Не хватает машин: ${shortageText} — такие маршруты отмечены «Нет машины»`
-        : `Успешно создано ${resultRoutes.length} маршрут(ов)`) + (splitNote ? `. ${splitNote}` : ''));
-      setTimeout(() => setIsRouting(false), 800);
+      onProgress({ percent: 100, message: '' });
+      // the result window already says that the plan is ready
+      if (day || shortageText || splitNote) say((shortageText
+        ? t('msPlanShort', { n: resultRoutes.length, list: shortageText, mark: t('rvStatusNoTruck') })
+        : t('msPlanReady', { n: resultRoutes.length })) + (splitNote ? ` ${splitNote}` : ''), shortageText ? 'bad' : undefined);
+      setTimeout(() => { if (run === routingRun.current) setIsRouting(false); }, 800);
 
-      // Background geometry & road navigation calculation
-      const ordersForGeometry = availableOrders;
-      const calculateGeometry = async () => {
-        setIsCalculatingGeometry(true);
-        const orderMap = new Map(ordersForGeometry.map(o => [o.id, o]));
-
-        for (let i = 0; i < resultRoutes.length; i++) {
-          const route = resultRoutes[i];
-          // Preserve the exact optimized stop sequence!
-          const routeOrders = route.orderIds
-            .map(id => orderMap.get(id))
-            .filter((o): o is Order => Boolean(o));
-
-          if (routeOrders.length === 0) continue;
-
-          const points = [
-            WAREHOUSE_LOCATION,
-            ...routeOrders.map(o => ({ lat: o.lat, lng: o.lng })),
-            WAREHOUSE_LOCATION
-          ];
-          
-          try {
-            const nav = await getRouteNavDetails(points);
-            setRoutes(prev => prev.map(r => r.id === route.id ? applyNavDetailsToRoute(r, routeOrders, nav) : r));
-          } catch {
-            // fallback already preserved on route
-          }
-          // Small delay to avoid blocking UI
-          await new Promise(r => setTimeout(r, 60));
-        }
-        setIsCalculatingGeometry(false);
-      };
-
-      calculateGeometry();
+      // the way by road is measured in the background
+      void measureByRoad(resultRoutes, availableOrders);
 
     } catch (error) {
-      setSaveNotification('Ошибка при выполнении алгоритма: ' + (error instanceof Error ? error.message : 'Сбой вычислений'));
+      if (run !== routingRun.current) return;
+      say(t('msPlanError', { e: error instanceof Error ? error.message : t('msUnknownError') }), 'bad');
       setIsRouting(false);
     }
   };
 
-  const [saveNotification, setSaveNotification] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  /** A short message. «bad» = it did not work; «undo» = the message offers to take back the last step of the history */
+  const say = (text: string, how?: 'bad' | 'undo') => {
+    const undo = how === 'undo' ? routeHistoryService.getHistory()[0]?.id : undefined;
+    setToast(prev => ({ id: (prev?.id ?? 0) + 1, text, bad: how === 'bad', undo }));
+  };
+  // the button of a message takes back exactly its own step: another step makes the message disappear
+  useEffect(() => routeHistoryService.subscribe(steps => setToast(m => (m?.undo && steps[0]?.id !== m.undo ? null : m))), []);
 
-  useEffect(() => {
-    if (saveNotification) {
-      const timer = setTimeout(() => setSaveNotification(null), 3000);
-      return () => clearTimeout(timer);
-    }
-  }, [saveNotification]);
+  /** A change made by hand: it is applied, kept in the history and can be taken back right from its message */
+  const applyStep = (step: { title: string; type: RouteHistoryActionType; about: string; routes?: Route[]; orders?: Order[]; message?: string; merge?: string }) => {
+    const { routes: routesBefore, orders: ordersBefore } = autosaveStateRef.current;
+    if (step.routes) setRoutes(step.routes);
+    if (step.orders) setOrders(step.orders);
+    routeHistoryService.recordChange({
+      action: step.title, actionType: step.type, description: step.about, mergeKey: step.merge, source: 'manual',
+      routesBefore, routesAfter: step.routes ?? routesBefore, ordersBefore, ordersAfter: step.orders ?? ordersBefore
+    });
+    if (step.message) say(step.message, 'undo');
+  };
 
   const handleSaveVersion = (name?: string) => {
     const version: RouteVersion = {
       id: Date.now().toString(),
-      name: name || `Сценарий ${(routeVersions.length + 1).toString().padStart(2, '0')}`,
+      name: name || t('msVersionName', { n: (routeVersions.length + 1).toString().padStart(2, '0') }),
       routes: sanitizeRoutesForStorage(JSON.parse(JSON.stringify(routes))),
       orders: JSON.parse(JSON.stringify(orders)),
       createdAt: new Date().toLocaleString()
     };
     setRouteVersions(prev => [...prev, version]);
-    setSaveNotification('Сценарий успешно сохранен!');
+    say(t('msVersionSaved'));
   };
 
   const handleLoadVersion = (version: RouteVersion) => {
-    setRoutes(version.routes);
-    setOrders(version.orders);
+    applyStep({
+      title: t('hsVersionLoaded'), type: 'scenario_restored', about: version.name, routes: version.routes, orders: version.orders,
+      message: t('msVersionLoaded', { name: version.name })
+    });
   };
 
   const handleApplyWhatIfScenario = (newRoutes: Route[]) => {
-    setRoutes(newRoutes);
     const orderRouteMap = new Map<string, string>();
     newRoutes.forEach(r => {
       r.orderIds.forEach(id => orderRouteMap.set(id, r.id));
     });
-    setOrders(prev => prev.map(o => {
+    const nextOrders = orders.map(o => {
       const assignedRouteId = orderRouteMap.get(o.id);
       if (assignedRouteId) {
         return { ...o, status: 'in-route' as const, routeId: assignedRouteId };
       }
       return { ...o, status: 'not-in-route' as const, routeId: undefined };
-    }));
-    setSaveNotification(`Применен сценарий What-If: сформировано ${newRoutes.length} маршрутов`);
-    setTimeout(() => setSaveNotification(null), 3000);
+    });
+    routeHistoryService.recordChange({
+      action: t('hsTrucks'),
+      actionType: 'mass_optimized',
+      description: t('hsRoutesN', { n: newRoutes.length }),
+      routesBefore: routes,
+      routesAfter: newRoutes,
+      ordersBefore: orders,
+      ordersAfter: nextOrders,
+      source: 'optimization'
+    });
+    setRoutes(newRoutes);
+    setOrders(nextOrders);
+    say(t('wiApplied', { m: dayWords.count('dayTrucks', newRoutes.length) }), 'undo');
   };
 
   // Helper to recalculate round-trip distance & road geometry (Warehouse -> Stores -> Warehouse) after manual route edits
@@ -1823,20 +1776,93 @@ export default function App() {
       setRoutes(prev => (prev === routes ? fix.routes : prev));
       const before = new Map(routes.map(r => [r.id, r.orderIds.join('|')]));
       fix.routes.filter(r => before.get(r.id) !== r.orderIds.join('|')).forEach(r => recalculateRouteRoundTrip(r.id, r.orderIds));
-      setSaveNotification(t('transferAutoFixed'));
+      say(t('transferAutoFixed'));
     }
     if (fix.orders !== orders) setOrders(prev => (prev === orders ? fix.orders : prev));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, orders]);
+
+  /** «Gün»: an accepted advice (new visiting orders, a closed route, another departure); can be undone */
+  const handleApplyPlanChange = (change: PlanChange, title: string) => {
+    const next = applyPlanChange(routes, orders, change);
+    setRoutes(next.routes);
+    setOrders(next.orders);
+    if (selectedRouteId && change.removed.includes(selectedRouteId)) setSelectedRouteId(null);
+    routeHistoryService.recordChange({
+      action: title, actionType: 'route_updated', description: title, routesBefore: routes, routesAfter: next.routes, ordersBefore: orders, ordersAfter: next.orders, source: 'optimization'
+    });
+    const byId = new Map(next.orders.map(o => [o.id, o]));
+    next.reroute.forEach(id => {
+      const route = next.routes.find(r => r.id === id);
+      if (!route) return;
+      const list = route.orderIds.map(x => byId.get(x)).filter((o): o is Order => Boolean(o));
+      getRouteNavDetails([WAREHOUSE_LOCATION, ...list, WAREHOUSE_LOCATION])
+        .then(nav => setRoutes(prev => prev.map(r => (r.id === id && r.orderIds.join('|') === route.orderIds.join('|') ? applyNavDetailsToRoute(r, list, nav) : r))))
+        .catch(() => { /* the straight line stays */ });
+    });
+  };
+
+  const handleUpdateRoute = (routeId: string, patch: Partial<Route>) => {
+    const next = routes.map(r => (r.id === routeId ? { ...r, ...patch } : r));
+    const name = next.find(r => r.id === routeId)?.name || '';
+    if ('departureMin' in patch) {
+      const title = patch.departureMin === undefined ? `${name}: ${t('tlDeparture')} ${departureText}` : `${name}: ${t('dayDepartAt', { t: clock(patch.departureMin) })}`;
+      applyStep({ title, type: 'route_updated', about: title, routes: next });
+    } else if ('driverName' in patch || 'driverPhone' in patch) {
+      applyStep({ title: t('hsDriver'), type: 'vehicle_changed', about: [name, patch.driverName].filter(Boolean).join(', '), routes: next, merge: `driver-${routeId}` });
+    } else setRoutes(next);
+  };
+
+  // Road lines are too big for the browser's storage: after a reload (or from the cloud) they are drawn again,
+  // three routes at a time, each once per list of stops
+  const redraw = useRef({ busy: false, paused: false, tried: new Set<string>() });
+  redraw.current.paused = isRouting || isCalculatingGeometry;
+  const bareRoutes = routes.filter(r => !r.geometry?.length && r.orderIds.length > 0).map(r => `${r.id}:${r.orderIds.length}`).join('|');
+  useEffect(() => {
+    const keyOf = (r: Route) => `${r.id}|${r.orderIds.join(',')}`;
+    // a line that has been drawn may be lost again (the history keeps routes without lines): then it is asked for once more
+    autosaveStateRef.current.routes.forEach(r => { if (r.geometry?.length) redraw.current.tried.delete(keyOf(r)); });
+    if (!bareRoutes || isRouting || isCalculatingGeometry) return;
+    const takeNext = () => {
+      if (redraw.current.paused) return undefined;
+      const r = autosaveStateRef.current.routes.find(x => !x.geometry?.length && x.orderIds.length > 0 && !redraw.current.tried.has(keyOf(x)));
+      if (r) redraw.current.tried.add(keyOf(r));
+      return r;
+    };
+    const worker = async () => {
+      for (let r = takeNext(); r; r = takeNext()) {
+        const key = keyOf(r);
+        const byId = new Map(autosaveStateRef.current.orders.map(o => [o.id, o]));
+        const list = r.orderIds.map(id => byId.get(id)).filter((o): o is Order => Boolean(o));
+        if (list.length === 0) continue;
+        try {
+          const nav = await getRouteNavDetails([WAREHOUSE_LOCATION, ...list.map(o => ({ lat: o.lat, lng: o.lng })), WAREHOUSE_LOCATION]);
+          // no road answer: the saved distance stays, only the picture is straight
+          if (nav.isRealRoad) setRoutes(prev => prev.map(x => (keyOf(x) === key && !x.geometry?.length ? applyNavDetailsToRoute(x, list, nav) : x)));
+        } catch { /* stays without a road line */ }
+      }
+    };
+    const timer = setTimeout(() => {
+      if (redraw.current.busy) return;
+      redraw.current.busy = true;
+      setIsRedrawing(true);
+      void Promise.all([worker(), worker(), worker()]).finally(() => { redraw.current.busy = false; setIsRedrawing(false); });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [bareRoutes, isRouting, isCalculatingGeometry]);
 
   const handleUpdateRouteOrders = (routeId: string, newOrderIds: string[]) => {
     const orderMap = new Map(orders.map(o => [o.id, o]));
     const routeOrders = newOrderIds.map(id => orderMap.get(id)).filter((o): o is Order => Boolean(o));
     const straightKm = calculateStraightRouteDistance(routeOrders);
     setSelectedRouteDetails(prev => prev && prev.id === routeId ? { ...prev, orderIds: newOrderIds, distance: straightKm, straightDistanceKm: straightKm } : prev);
+    // several moves in a row are one step: «Undo» brings back the order there was before them
+    applyStep({
+      title: t('hsStopsOrder'), type: 'stops_reordered', about: routes.find(r => r.id === routeId)?.name ?? '', merge: `stops-${routeId}`,
+      routes: routes.map(r => (r.id === routeId ? { ...r, orderIds: newOrderIds, distance: straightKm, straightDistanceKm: straightKm } : r)),
+      message: t('msStopsReordered')
+    });
     recalculateRouteRoundTrip(routeId, newOrderIds);
-    setSaveNotification('Порядок точек и полный круг (Склад → Магазины → Склад) обновлены');
-    setTimeout(() => setSaveNotification(null), 2500);
   };
 
   const handleMoveOrdersToRoute = (orderIdsToMove: string[], sourceRouteId: string, targetRouteId: string) => {
@@ -1846,35 +1872,20 @@ export default function App() {
     const newSourceIds = sourceRoute ? sourceRoute.orderIds.filter(id => !moveSet.has(id)) : [];
     const newTargetIds = targetRoute ? [...targetRoute.orderIds, ...orderIdsToMove] : [...orderIdsToMove];
 
-    setRoutes(prev => prev.map(r => {
-      if (r.id === sourceRouteId) {
-        return { ...r, orderIds: newSourceIds };
-      }
-      if (r.id === targetRouteId) {
-        return { ...r, orderIds: newTargetIds };
-      }
-      return r;
-    }));
-
-    setOrders(prev => prev.map(o => {
-      if (moveSet.has(o.id)) {
-        return { ...o, routeId: targetRouteId, status: 'in-route' as const };
-      }
-      return o;
-    }));
-
-    setSelectedRouteDetails(prev => {
-      if (prev && prev.id === sourceRouteId) {
-        return { ...prev, orderIds: newSourceIds };
-      }
-      return prev;
+    applyStep({
+      title: t('hsMoved'), type: 'order_moved', about: `${sourceRoute?.name ?? ''}, ${targetRoute?.name ?? ''}. ${t('hsOrdersN', { n: orderIdsToMove.length })}`,
+      // a truck that has nothing left to carry leaves the plan
+      routes: routes
+        .map(r => (r.id === sourceRouteId ? { ...r, orderIds: newSourceIds } : r.id === targetRouteId ? { ...r, orderIds: newTargetIds } : r))
+        .filter(r => r.id !== sourceRouteId || newSourceIds.length > 0),
+      orders: orders.map(o => (moveSet.has(o.id) ? { ...o, routeId: targetRouteId, status: 'in-route' as const } : o)),
+      message: t('msMovedTo', { n: orderIdsToMove.length, name: targetRoute?.name || targetRouteId })
     });
 
-    recalculateRouteRoundTrip(sourceRouteId, newSourceIds);
-    recalculateRouteRoundTrip(targetRouteId, newTargetIds);
+    setSelectedRouteDetails(prev => (prev && prev.id === sourceRouteId ? (newSourceIds.length > 0 ? { ...prev, orderIds: newSourceIds } : null) : prev));
 
-    setSaveNotification(`Точки (${orderIdsToMove.length}) перемещены в маршрут "${targetRoute?.name || targetRouteId}"`);
-    setTimeout(() => setSaveNotification(null), 3000);
+    if (newSourceIds.length > 0) recalculateRouteRoundTrip(sourceRouteId, newSourceIds);
+    recalculateRouteRoundTrip(targetRouteId, newTargetIds);
   };
 
   const handleToggleLockStore = (orderId: string, routeId: string) => {
@@ -1916,11 +1927,11 @@ export default function App() {
         headers = Array.from(headerRow || [], h => (h === undefined || h === null ? '' : String(h))).filter(h => h.trim() !== '');
         rawData = ws ? (XLSX.utils.sheet_to_json(ws) as any[]) : [];
       } catch {
-        setSaveNotification('Не удалось прочитать файл Excel. Проверьте формат файла (.xlsx, .xls, .csv).');
+        say(t('msFileUnreadable'), 'bad');
         return;
       }
       if (headers.length === 0 || rawData.length === 0) {
-        setSaveNotification('Файл Excel пустой или в первой строке нет заголовков столбцов.');
+        say(t('msFileEmpty'), 'bad');
         return;
       }
       // Filter out completely blank rows
@@ -2129,9 +2140,7 @@ export default function App() {
     let routeIdx = 0;
 
     importedRouteGroups.forEach((routeOrders, rawRouteId) => {
-      const routeName = rawRouteId.toLowerCase().startsWith('маршрут') || rawRouteId.toLowerCase().startsWith('route')
-        ? rawRouteId
-        : `Маршрут ${rawRouteId}`;
+      const routeName = /\p{L}{3,}/u.test(rawRouteId) ? rawRouteId : t('routeDefaultName', { n: rawRouteId });
       
       const totalWeight = routeOrders.reduce((sum, o) => sum + o.weight, 0);
       const totalVolume = routeOrders.reduce((sum, o) => sum + o.volume, 0);
@@ -2171,58 +2180,32 @@ export default function App() {
       routeIdx++;
     });
 
-    setOrders(newOrders);
-    setRoutes(reconstructedRoutes);
     setExcelMapping({ show: false, data: [], headers: [], mapping: {} });
     setSelectedShippingDates([]);
     const directoryNote = [
-      newStores > 0 ? `в справочник добавлено магазинов: ${newStores}` : '',
-      resolution.size > 0 ? `обновлено из файла: ${new Set([...resolution.keys()].map(k => k.split('|')[0])).size}` : '',
-      transferResult.transfers > 0 ? `перевозок между магазинами: ${transferResult.transfers}` : '',
-      transferResult.unknown.length > 0 ? `не найден магазин-отправитель (заказ оставлен доставкой со склада): ${transferResult.unknown.slice(0, 5).join(', ')}${transferResult.unknown.length > 5 ? '…' : ''}` : '',
-      restoredCoords > 0 ? `координаты из справочника: ${restoredCoords}` : '',
-      withoutCoords > 0 ? `без координат (поставлены на склад): ${withoutCoords}` : ''
-    ].filter(Boolean).join(', ');
-    setSaveNotification((reconstructedRoutes.length > 0
-      ? `Импортировано ${newOrders.length} заказов и воссоздано ${reconstructedRoutes.length} готовых маршрутов!`
-      : `Успешно импортировано ${newOrders.length} заказов`) + (directoryNote ? ` (${directoryNote})` : '')
-    );
-    setTimeout(() => setSaveNotification(null), 6000);
+      reconstructedRoutes.length > 0 ? t('msImportedRoutes', { n: reconstructedRoutes.length }) : '',
+      newStores > 0 ? t('msImpNewStores', { n: newStores }) : '',
+      resolution.size > 0 ? t('msImpUpdated', { n: new Set([...resolution.keys()].map(k => k.split('|')[0])).size }) : '',
+      transferResult.transfers > 0 ? t('msImpTransfers', { n: transferResult.transfers }) : '',
+      transferResult.unknown.length > 0 ? t('msImpUnknown', { list: transferResult.unknown.slice(0, 5).join(', ') + (transferResult.unknown.length > 5 ? '…' : '') }) : '',
+      restoredCoords > 0 ? t('msImpCoords', { n: restoredCoords }) : '',
+      withoutCoords > 0 ? t('msImpNoCoords', { n: withoutCoords }) : ''
+    ].filter(Boolean);
+    applyStep({
+      title: t('hsImported'), type: 'batch_action', about: t('hsOrdersN', { n: newOrders.length }), orders: newOrders, routes: reconstructedRoutes,
+      message: [t('msImported', { n: newOrders.length }), ...directoryNote].join('; ')
+    });
 
-    // Calculate background geometry & road navigation details for imported routes in batches
-    if (reconstructedRoutes.length > 0) {
-      setTimeout(async () => {
-        setIsCalculatingGeometry(true);
-        const orderMap = new Map(newOrders.map(o => [o.id, o]));
-        for (const route of reconstructedRoutes) {
-          const routeOrders = route.orderIds
-            .map(id => orderMap.get(id))
-            .filter((o): o is Order => Boolean(o));
-          if (routeOrders.length === 0) continue;
-          const points = [
-            WAREHOUSE_LOCATION,
-            ...routeOrders.map(o => ({ lat: o.lat, lng: o.lng })),
-            WAREHOUSE_LOCATION
-          ];
-          try {
-            const nav = await getRouteNavDetails(points);
-            setRoutes(prev => prev.map(r => r.id === route.id ? applyNavDetailsToRoute(r, routeOrders, nav) : r));
-          } catch {
-            // fallback already preserved on route
-          }
-          await new Promise(res => setTimeout(res, 60));
-        }
-        setIsCalculatingGeometry(false);
-      }, 100);
-    }
+    // the way by road of the imported routes is measured in the background
+    if (reconstructedRoutes.length > 0) setTimeout(() => void measureByRoad(reconstructedRoutes, newOrders), 100);
   };
 
   const [showAddTransfer, setShowAddTransfer] = useState(false);
   const [guideModule, setGuideModule] = useState<GuideModule | null>(null);
   const handleAddTransfer = (pair: Order[]) => {
-    setOrders(prev => [...prev, ...pair]);
     const drop = pair.find(o => o.stopType === 'drop');
-    setSaveNotification(t('transferAdded', { from: drop?.transferStoreName || '', to: drop?.customerName || '' }));
+    const ends = { from: drop?.transferStoreName || '', to: drop?.customerName || '' };
+    applyStep({ title: t('hsTransfer'), type: 'order_added', about: `${ends.from}, ${ends.to}`, orders: [...orders, ...pair], message: t('transferAdded', ends) });
   };
 
   const handleExportTemplate = () => {
@@ -2428,7 +2411,7 @@ export default function App() {
     });
 
     XLSX.writeFile(wb, "routes_export.xlsx");
-    setSaveNotification('Маршруты успешно экспортированы в Excel (routes_export.xlsx)');
+    say(t('msExported', { file: 'routes_export.xlsx' }));
   };
 
   useEffect(() => {
@@ -2437,7 +2420,10 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
-  }, [isDarkMode]);
+    // the bar of the phone above the app takes the colour of the header
+    const card = getComputedStyle(document.documentElement).getPropertyValue('--color-card').trim();
+    if (card) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', card);
+  }, [isDarkMode, design]);
 
   const stores = useMemo(() => {
     const storeMap = new Map<string, Store>();
@@ -2650,8 +2636,7 @@ export default function App() {
     }));
     return {
       breakdown,
-      uniqueCount: countsMap.size,
-      primaryType: breakdown.length === 1 ? breakdown[0].name : (breakdown.length > 1 ? `${breakdown.length} типов` : '—')
+      uniqueCount: countsMap.size
     };
   }, [filteredOrders]);
 
@@ -2699,7 +2684,7 @@ export default function App() {
 
     const newRoute: Route = {
       id: newRouteId,
-      name: `Маршрут ${routes.length + 1}`,
+      name: t('routeDefaultName', { n: routes.length + 1 }),
       color: randomColor,
       orderIds: [...idsForRoute],
       isVisible: true,
@@ -2725,14 +2710,16 @@ export default function App() {
     });
 
     routeHistoryService.recordChange({
-      action: 'Создание маршрута',
-      description: `Создан "${newRoute.name}" с ${idsForRoute.length} заказами`,
+      action: t('hsRouteCreated'),
+      actionType: 'route_created',
+      description: t('hsRouteOrders', { name: newRoute.name, n: idsForRoute.length }),
       routesBefore: prevRoutes,
       routesAfter: nextRoutes,
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRouteCreated', { name: newRoute.name, n: idsForRoute.length }), 'undo');
 
     // Async fetch OSRM navigation path & real road distance (Warehouse -> Stores -> Warehouse)
     const points = [
@@ -2758,11 +2745,12 @@ export default function App() {
     const count = orderIds.length;
     const deleteSet = new Set(orderIds);
     const affectedRoutes = routes.filter(r => r.orderIds.some(id => deleteSet.has(id)));
-    setOrders(prev => prev.filter(o => !deleteSet.has(o.id)));
-    setRoutes(prev => prev.map(r => ({
-      ...r,
-      orderIds: r.orderIds.filter(id => !deleteSet.has(id))
-    })).filter(r => r.orderIds.length > 0));
+    applyStep({
+      title: t('hsOrdersDeleted'), type: 'order_removed', about: t('hsOrdersN', { n: count }),
+      orders: orders.filter(o => !deleteSet.has(o.id)),
+      routes: routes.map(r => (affectedRoutes.includes(r) ? { ...r, orderIds: r.orderIds.filter(id => !deleteSet.has(id)) } : r)).filter(r => r.orderIds.length > 0),
+      message: t('msDeletedOrders', { n: count })
+    });
     setSelectedOrderIds(prev => prev.filter(id => !deleteSet.has(id)));
 
     affectedRoutes.forEach(r => {
@@ -2771,16 +2759,15 @@ export default function App() {
         recalculateRouteRoundTrip(r.id, remainingIds);
       }
     });
-
-    setSaveNotification(`Удалено ${count} заказов`);
-    setTimeout(() => setSaveNotification(null), 3500);
   };
 
   const handleBulkAssignRegion = (orderIds: string[], newRegion: string) => {
     if (orderIds.length === 0 || !newRegion) return;
-    setOrders(prev => prev.map(o => orderIds.includes(o.id) ? { ...o, region: newRegion } : o));
-    setSaveNotification(`Регион "${newRegion}" назначен для ${orderIds.length} заказов`);
-    setTimeout(() => setSaveNotification(null), 3500);
+    applyStep({
+      title: t('hsRegion'), type: 'batch_action', about: `${newRegion}. ${t('hsOrdersN', { n: orderIds.length })}`,
+      orders: orders.map(o => (orderIds.includes(o.id) ? { ...o, region: newRegion } : o)),
+      message: t('msRegionSet', { name: newRegion, n: orderIds.length })
+    });
   };
 
   const handleBulkAssignRoute = (orderIds: string[], targetRouteId: string) => {
@@ -2816,19 +2803,18 @@ export default function App() {
       const remainingIds = r.orderIds.filter(id => !moveSet.has(id));
       if (remainingIds.length > 0) recalculateRouteRoundTrip(r.id, remainingIds);
     });
-    setSaveNotification(`Добавлено ${orderIds.length} заказов в маршрут "${targetRoute.name}"`);
-    setTimeout(() => setSaveNotification(null), 3500);
 
     routeHistoryService.recordChange({
-      action: 'Добавление в маршрут',
+      action: t('hsAddedToRoute'),
       actionType: 'order_added',
-      description: `Добавлено ${orderIds.length} заказов в маршрут "${targetRoute.name}"`,
+      description: t('hsRouteOrders', { name: targetRoute.name, n: orderIds.length }),
       routesBefore: prevRoutes,
       routesAfter: nextRoutes,
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msAddedTo', { n: orderIds.length, name: targetRoute.name }), 'undo');
 
     const points = [
       WAREHOUSE_LOCATION,
@@ -2856,8 +2842,6 @@ export default function App() {
 
     setRoutes(nextRoutes);
     setOrders(nextOrders);
-    setSaveNotification(`Снят маршрут с ${orderIds.length} заказов`);
-    setTimeout(() => setSaveNotification(null), 3500);
 
     affectedRoutes.forEach(r => {
       const remainingIds = r.orderIds.filter(id => !removeSet.has(id));
@@ -2867,30 +2851,35 @@ export default function App() {
     });
 
     routeHistoryService.recordChange({
-      action: 'Снятие с маршрута',
+      action: t('hsRemovedFromRoute'),
       actionType: 'order_removed',
-      description: `Снято ${orderIds.length} заказов с маршрутов`,
+      description: t('hsOrdersN', { n: orderIds.length }),
       routesBefore: prevRoutes,
       routesAfter: nextRoutes,
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRemovedFromRoute', { n: orderIds.length }), 'undo');
   };
 
   const handleBulkChangeShippingDate = (orderIds: string[], newDate: string) => {
     if (orderIds.length === 0) return;
     const normDate = normalizeDateStr(newDate) || newDate;
-    setOrders(prev => prev.map(o => orderIds.includes(o.id) ? { ...o, shippingDate: normDate } : o));
-    setSaveNotification(`Дата доставки обновлена для ${orderIds.length} заказов`);
-    setTimeout(() => setSaveNotification(null), 3500);
+    applyStep({
+      title: t('hsDate'), type: 'batch_action', about: `${normDate}. ${t('hsOrdersN', { n: orderIds.length })}`,
+      orders: orders.map(o => (orderIds.includes(o.id) ? { ...o, shippingDate: normDate } : o)),
+      message: t('msDateSet', { n: orderIds.length })
+    });
   };
 
   const handleBulkChangeTimeSlot = (orderIds: string[], newTimeSlot: string) => {
     if (orderIds.length === 0 || !newTimeSlot) return;
-    setOrders(prev => prev.map(o => orderIds.includes(o.id) ? { ...o, timeSlot: newTimeSlot } : o));
-    setSaveNotification(`Окно времени обновлено для ${orderIds.length} заказов`);
-    setTimeout(() => setSaveNotification(null), 3500);
+    applyStep({
+      title: t('hsTime'), type: 'batch_action', about: `${newTimeSlot}. ${t('hsOrdersN', { n: orderIds.length })}`,
+      orders: orders.map(o => (orderIds.includes(o.id) ? { ...o, timeSlot: newTimeSlot } : o)),
+      message: t('msTimeSet', { n: orderIds.length })
+    });
   };
 
   const toggleDateGroupCollapse = (date: string) => {
@@ -2910,7 +2899,7 @@ export default function App() {
 
     const newRoute: Route = {
       id: newRouteId,
-      name: `Маршрут (${dateTitle})`,
+      name: t('routeDefaultName', { n: `(${dateTitle})` }),
       color: randomColor,
       orderIds: [...orderIds],
       isVisible: true,
@@ -2926,19 +2915,18 @@ export default function App() {
 
     setRoutes(nextRoutes);
     setOrders(nextOrders);
-    setSaveNotification(`Создан маршрут для даты ${dateTitle} (${orderList.length} заказов)`);
-    setTimeout(() => setSaveNotification(null), 3000);
 
     routeHistoryService.recordChange({
-      action: 'Создание маршрута',
+      action: t('hsRouteCreated'),
       actionType: 'route_created',
-      description: `Создан "${newRoute.name}" (${orderList.length} заказов)`,
+      description: t('hsRouteOrders', { name: newRoute.name, n: orderList.length }),
       routesBefore: prevRoutes,
       routesAfter: nextRoutes,
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRouteForDate', { d: dateTitle, n: orderList.length }), 'undo');
 
     const points = [
       WAREHOUSE_LOCATION,
@@ -2960,8 +2948,7 @@ export default function App() {
 
   const handleExportRoutesToPdf = async () => {
     if (routes.length === 0) {
-      setSaveNotification('Нет маршрутов для экспорта!');
-      setTimeout(() => setSaveNotification(null), 3000);
+      say(t('msNoRoutesPdf'), 'bad');
       return;
     }
     const success = await exportRoutesToPdf({
@@ -2971,8 +2958,7 @@ export default function App() {
       title: 'Отчет по маршрутам доставки'
     });
     if (success) {
-      setSaveNotification('PDF-отчет успешно сформирован!');
-      setTimeout(() => setSaveNotification(null), 3500);
+      say(t('msPdfReady'));
     }
   };
 
@@ -2984,8 +2970,7 @@ export default function App() {
       title: `Отчет по маршрутам на ${group.date}`
     });
     if (success) {
-      setSaveNotification(`PDF-отчет для даты ${group.date} сформирован!`);
-      setTimeout(() => setSaveNotification(null), 3000);
+      say(t('msPdfReady'));
     }
   };
 
@@ -3002,15 +2987,16 @@ export default function App() {
     setRoutes(nextRoutes);
     setOrders(nextOrders);
     routeHistoryService.recordChange({
-      action: 'Очистка созданных маршрутов',
+      action: t('hsCreatedCleared'),
       actionType: 'route_deleted',
-      description: `Удалено ${prevRoutes.length - nextRoutes.length} созданных маршрутов`,
+      description: t('hsRoutesN', { n: prevRoutes.length - nextRoutes.length }),
       routesBefore: prevRoutes,
       routesAfter: nextRoutes,
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRoutesDeleted', { n: prevRoutes.length - nextRoutes.length }), 'undo');
   };
 
   const handleDeleteRoute = (routeId: string) => {
@@ -3021,15 +3007,16 @@ export default function App() {
     setOrders(nextOrders);
     if (selectedRouteId === routeId) setSelectedRouteId(null);
     routeHistoryService.recordChange({
-      action: 'Удаление маршрута',
+      action: t('hsRouteDeleted'),
       actionType: 'route_deleted',
-      description: `Удален маршрут "${targetRoute?.name || routeId}"`,
+      description: targetRoute?.name || routeId,
       routesBefore: routes,
       routesAfter: nextRoutes,
       ordersBefore: orders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRouteDeleted', { name: targetRoute?.name || routeId }), 'undo');
   };
 
   const handleClearAllRoutes = () => {
@@ -3041,15 +3028,16 @@ export default function App() {
     setOrders(nextOrders);
     setSelectedRouteId(null);
     routeHistoryService.recordChange({
-      action: 'Очистка всех маршрутов',
+      action: t('hsAllCleared'),
       actionType: 'route_deleted',
-      description: `Удалено ${prevRoutes.length} маршрутов`,
+      description: t('hsRoutesN', { n: prevRoutes.length }),
       routesBefore: prevRoutes,
       routesAfter: [],
       ordersBefore: prevOrders,
       ordersAfter: nextOrders,
       source: 'manual'
     });
+    say(t('msRoutesDeleted', { n: prevRoutes.length }), 'undo');
   };
 
   const dateGroupedRoutes = useMemo(() => {
@@ -3123,6 +3111,8 @@ export default function App() {
   });
   useEffect(() => { try { localStorage.setItem('yol_departure', departureText); } catch { /* private mode */ } }, [departureText]);
   const departureMin = parseClock(departureText, 7 * 60);
+  /** open window with route sheets: `ids` empty = every route */
+  const [sheets, setSheets] = useState<{ ids?: string[]; only?: string; first?: 'driver' | 'depot' } | null>(null);
   const timeView = design === 'vedomost' && yolView === 'time';
   const routeInsights = useMemo(() => buildRouteInsights(routes, orders, routingLimits), [routes, orders, routingLimits]);
   const routeListBase = useMemo(() => {
@@ -3199,7 +3189,7 @@ export default function App() {
     const handleMouseMove = (e: MouseEvent) => {
       if (isResizingLeft) {
         // the panel starts after the module rail («Каспий») or a 16px margin («Ночная смена»)
-        const offset = design === 'caspian' ? 76 : design === 'night' ? 16 : 0;
+        const offset = design === 'magistral' ? 84 : design === 'caspian' ? 76 : design === 'night' ? 16 : 0;
         const newWidth = Math.max(260, Math.min(650, e.clientX - offset));
         setLeftWidth(newWidth);
       }
@@ -3220,22 +3210,201 @@ export default function App() {
     };
   }, [isResizingLeft, design]);
 
+  // Route sheets (print, WhatsApp): opened from «Gün», Yol, the phone view and the quick search
+  const closeSheets = useCallback(() => setSheets(null), []);
+  const sheetRoutes = useMemo(() => {
+    if (!sheets) return [];
+    const ids = sheets.ids ? new Set(sheets.ids) : null;
+    return routes.filter(r => r.orderIds.length > 0 && (!ids || ids.has(r.id)));
+  }, [sheets, routes]);
+  const sheetsWindow = sheets && (
+    <ModuleBoundary onClose={closeSheets}><React.Suspense fallback={null}>
+      <DriverSheets routes={sheetRoutes} orders={orders} limits={routingLimits} departure={departureMin} only={sheets.only} first={sheets.first} onUpdateRoute={handleUpdateRoute} onClose={closeSheets} />
+    </React.Suspense></ModuleBoundary>
+  );
+
+  // Quick search (Ctrl+K or «/»): pages, trucks, stores and every action of the app
+  const [quickOpen, setQuickOpen] = useState(false);
+  const [directoryCard, setDirectoryCard] = useState<string | null>(null);
+  const quickFile = useRef<HTMLInputElement>(null);
+  const [mobileTab, setMobileTab] = useState<MobileTab>('day');
+  // the search window is fetched ahead: the first letters typed after Ctrl+K are not lost
+  useEffect(() => { const id = setTimeout(() => { void import('./search/QuickSearch'); }, 1500); return () => clearTimeout(id); }, []);
+  const openQuick = useCallback(() => setQuickOpen(true), []);
+  const closeQuick = useCallback(() => setQuickOpen(false), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable="true"]');
+      // by the key, not the letter: works in every keyboard layout
+      const combo = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.code === 'KeyK';
+      const slash = e.code === 'Slash' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+      if (!combo && !slash) return;
+      e.preventDefault();
+      if (!document.querySelector('[role="dialog"][aria-modal="true"]')) setQuickOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const phone = viewFormat === 'mobile';
+  const showUnroutedOnMap = () => { setYolView('map'); setSelectedStatuses(['not-in-route']); setLeftPanelTab('stores'); setIsLeftCollapsed(false); };
+  const openTruck = (routeId: string, minute?: number) => {
+    if (phone) setMobileTab('day'); else setCurrentPage('home');
+    if (minute !== undefined) dayClock.hold(minute);
+    setSelectedRouteId(routeId);
+  };
+  const openLooseStore = (name: string) => {
+    if (phone) setMobileTab('map'); else { setCurrentPage('routing'); setYolView('map'); }
+    const store = stores.find(x => x.name === name);
+    if (store) setFocusedStore({ ...store, focusTrigger: Date.now() });
+  };
+  const quickActions = (): SearchAction[] => {
+    const out: SearchAction[] = [];
+    const page = (id: string, title: string, icon: SearchAction['icon'], run: () => void, first = false, words = '') => out.push({ id: `p:${id}`, kind: 'page', title, icon, run, first, words });
+    const act = (id: string, title: string, icon: SearchAction['icon'], run: () => void, first = false, words = '') => out.push({ id: `a:${id}`, kind: 'action', title, icon, run, first, words });
+    const look = (id: string, title: string, icon: SearchAction['icon'], run: () => void, words = '') => out.push({ id: `v:${id}`, kind: 'look', title, icon, run, words });
+    // the windows of the planner live on Gün and Yol
+    const inYol = (run: () => void) => () => { if (!phone && currentPage !== 'routing' && currentPage !== 'home') setCurrentPage('routing'); run(); };
+    const has = routes.length > 0;
+
+    if (phone) {
+      page('home', t('pageDay'), Truck, () => setMobileTab('day'), true, 'gun день day карта машины');
+      page('map', t('mobileNavMap'), MapIcon, () => setMobileTab('map'), true, 'xerite harita map');
+      page('routes', t('mobileNavRoutes'), ListOrdered, () => setMobileTab('routes'), true, 'marsrut rota routes');
+      page('orders', t('mobileNavOrders'), Package, () => setMobileTab('orders'), true, 'sifaris siparis orders');
+      page('dispatch', t('mobileNavDispatch'), Sliders, () => setMobileTab('dispatch'), true);
+    } else {
+      page('home', t('pageDay'), Truck, () => setCurrentPage('home'), true, 'gun день сегодня главная day today home карта машины');
+      page('routing', t('pageRouting'), Navigation, () => setCurrentPage('routing'), true, 'yol маршруты дорога routes marşrut rota');
+      page('rota', t('pageRota'), Users, () => setCurrentPage('rota'), true, 'ritm дни отгрузки sevkiyat günləri rhythm');
+      page('forecast', t('pageForecast'), TrendingUp, () => setCurrentPage('forecast'), true, 'proqnoz прогноз tahmin forecast');
+      page('stores', t('pageStores'), MapPin, () => setCurrentPage('stores'), true, 'справочник адреса soraqça rehber directory stores');
+      const ritm = (tab: string) => () => {
+        try { localStorage.setItem('rota_tab', tab); } catch { /* storage unavailable */ }
+        setCurrentPage('rota');
+        window.dispatchEvent(new CustomEvent('ritm-open-tab', { detail: tab }));
+      };
+      ([['analytics', BarChart2], ['kanban', LayoutDashboard], ['map', MapIcon], ['rules', CheckSquare], ['scenarios', Layers], ['report', FileSpreadsheet]] as const)
+        .forEach(([tab, icon]) => page(`ritm-${tab}`, t(`qaRitm_${tab}`), icon, ritm(tab)));
+    }
+
+    if (orders.length > 0) act('build', has ? t('planRebuild') : t('planBuild'), Play, inYol(() => { void handleRunRouting(); }), true, 'маршрутизация рассчитать оптимизация hesabla optimize');
+    act('import', t('qaImport'), Upload, inYol(() => quickFile.current?.click()), true, 'импорт файл import excel xlsx yüklə');
+    if (has) {
+      act('sheets', t('daySheets'), FileText, () => setSheets({}), true, 'печать водитель whatsapp qr çap sürücü yazdır driver print');
+      act('loading', t('shLoadTitle'), Printer, () => setSheets({ first: 'depot' }), false, 'склад погрузка лист anbar yükləmə depo loading depot');
+      act('export', t('btnExportRoutes'), Download, handleExportData, false, 'экспорт excel маршруты export');
+      act('validate', t('qaValidate'), ShieldCheck, inYol(() => setIsValidationModalOpen(true)), false, 'аудит ошибки нарушения yoxlama audit check');
+      act('whatif', t('qaWhatIf'), ArrowLeftRight, inYol(() => setIsWhatIfOpen(true)), false, 'сценарий что если сравнить варианты what if compare scenario nə olarsa müqayisə ya olursa karşılaştır');
+    }
+    if (orders.some(o => o.status !== 'in-route')) act('loose', t('qaLoose'), PackageX, () => { if (phone) setMobileTab('orders'); else { setCurrentPage('routing'); showUnroutedOnMap(); } }, false, 'без маршрута нераспределенные unassigned');
+    act('router', t('qaRouter'), Sliders, inYol(() => setIsRouterModalOpen(true)), false, 'лимиты машины алгоритм метод параметры маршрутизации настройки maşın limit üsul ayar truck algorithm method settings araç yöntem');
+    act('constraints', t('qaConstraints'), Settings, inYol(() => setIsConstraintsOpen(true)), false, 'ограничения и фиксация вместе раздельно закрепить constraints rules together apart lock birlikdə ayrı bərkit birlikte kilit');
+    act('transfer', t('transferAddTitle'), ArrowLeftRight, inYol(() => setShowAddTransfer(true)), false, 'перевозка перемещение daşıma transfer');
+    act('template', t('qaTemplate'), FileSpreadsheet, handleExportTemplate, false, 'образец şablon template');
+    act('undo', t('qaUndo'), RotateCcw, inYol(handleUndo), false, 'назад вернуть geri undo');
+    ([['gun', 'Gün'], ['yol', 'Yol'], ['ritm', 'Ritm'], ['proqnoz', 'Proqnoz'], ['magazalar', 'Mağazalar']] as const)
+      .forEach(([m, name]) => act(`guide-${m}`, t('qaGuide', { m: name }), BookOpen, () => setGuideModule(m), false, 'təlimat помощь guide help'));
+    act('help', t('btnHelp'), HelpCircle, () => setIsHelpOpen(true), false, 'помощь kömək yardım help');
+
+    look('theme', isDarkMode ? t('qaLight') : t('qaDark'), isDarkMode ? Sun : Moon, () => setIsDarkMode(!isDarkMode), 'тема ночь день theme');
+    DESIGNS.filter(d => d !== design).forEach(d => look(`design-${d}`, t('qaDesign', { d: t(`design_${d}`) }), Palette, () => pickDesign(d), 'вид оформление görünüş look'));
+    SUPPORTED_LANGUAGES.filter(l => l.code !== language).forEach(l => look(`lang-${l.code}`, t('qaLang', { l: l.nativeName }), Languages, () => setLanguage(l.code), `${l.code} язык dil language`));
+    look('format', phone ? t('qaDesktop') : t('qaPhone'), phone ? Monitor : Smartphone, () => handleSetViewFormat(phone ? 'desktop' : 'mobile'), 'mobile android desktop');
+    return out;
+  };
+  const quickWindow = (
+    <>
+      <input ref={quickFile} type="file" className="hidden" accept=".xlsx, .xls" onChange={handleImportExcel} tabIndex={-1} aria-hidden="true" />
+      {quickOpen && (
+        <ModuleBoundary onClose={closeQuick}><React.Suspense fallback={null}>
+          <QuickSearch
+            orders={orders} routes={routes} limits={routingLimits} departure={departureMin} actions={quickActions()}
+            onTruck={openTruck} onLoose={openLooseStore} onCard={phone ? undefined : key => { setDirectoryCard(key); setCurrentPage('stores'); }} onClose={closeQuick}
+          />
+        </React.Suspense></ModuleBoundary>
+      )}
+    </>
+  );
+  const dayPage = (
+    <DayPage
+      phone={phone}
+      orders={orders}
+      routes={routes}
+      limits={routingLimits}
+      isDark={isDarkMode}
+      departureText={departureText}
+      onDepartureText={setDepartureText}
+      selectedRouteId={selectedRouteId}
+      onSelectRoute={setSelectedRouteId}
+      isRouting={isRouting}
+      routingProgress={routingProgress}
+      onCancelRouting={cancelRouting}
+      onBuild={dayOrders => { void handleRunRouting({ dayOrders }); }}
+      onRouterSettings={() => setIsRouterModalOpen(true)}
+      onImport={handleImportExcel}
+      onTemplate={handleExportTemplate}
+      onUpdateRoute={handleUpdateRoute}
+      onApplyChange={handleApplyPlanChange}
+      onUndo={handleUndo}
+      onOpenYol={id => { if (phone) { setMobileTab('map'); if (id) setSelectedRouteId(id); return; } setCurrentPage('routing'); if (id) { setSelectedRouteId(id); setLeftPanelTab('routes'); setIsLeftCollapsed(false); } }}
+      onShowUnrouted={() => { if (phone) setMobileTab('orders'); else { setCurrentPage('routing'); showUnroutedOnMap(); } }}
+      onOpenRitm={() => setCurrentPage('rota')}
+      onOpenForecast={() => setCurrentPage('forecast')}
+      onOpenStores={phone ? undefined : () => setCurrentPage('stores')}
+      onSheets={(ids, only) => setSheets({ ids, only })}
+    />
+  );
+  const toastView = (className: string) => (
+    <Toast
+      message={toast}
+      className={className}
+      onClose={() => setToast(null)}
+      onUndo={step => { if (routeHistoryService.getHistory()[0]?.id === step) handleUndo(); else setToast(null); }}
+    />
+  );
+  /** «the new plan is cheaper by…» after a calculation, with the way back to the previous plan */
+  const resultWindow = (
+    <OptimizationDiffModal
+      isOpen={!!optimizationDiffEntry}
+      entry={optimizationDiffEntry}
+      limits={routingLimits}
+      routes={routes}
+      measuring={isCalculatingGeometry || isRedrawing}
+      onSeeDay={() => { if (phone) setMobileTab('day'); else setCurrentPage('home'); }}
+      onClose={() => setOptimizationDiffEntry(null)}
+      onRollback={(r, o) => {
+        setRoutes(r);
+        setOrders(o);
+        setOptimizationDiffEntry(null);
+        say(t('msPlanRestored'));
+      }}
+    />
+  );
+  const lookBack = (before: LookBefore) => { setDesign(before.design); setIsDarkMode(before.dark); };
+
   // Mobile Android View Branch
   if (viewFormat === 'mobile') {
     const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 768;
     const mobileContent = (
       <AndroidMobileLayout
+        activeTab={mobileTab}
+        onTab={setMobileTab}
+        daySlot={<React.Suspense fallback={null}>{dayPage}</React.Suspense>}
+        onQuickSearch={openQuick}
         cloudSlot={<CloudSyncButton cloud={cloud} variant="mobile" details={cloudDetails} />}
         barriers={barriers}
         orders={orders}
         filteredOrders={filteredOrders}
-        stores={stores}
         filteredStores={filteredStores}
         routes={routes}
+        insights={routeListBase}
         selectedOrderIds={selectedOrderIds}
         onToggleOrder={handleToggleOrder}
         selectedRouteId={selectedRouteId}
         onSelectRoute={setSelectedRouteId}
+        onOpenTruck={openTruck}
+        onSheets={ids => setSheets({ ids })}
         hoveredRouteId={hoveredRouteId}
         onHoverRoute={setHoveredRouteId}
         focusedStore={focusedStore}
@@ -3248,7 +3417,7 @@ export default function App() {
         onCreateRoute={handleCreateRoute}
         isRouting={isRouting}
         routingProgress={routingProgress}
-        setIsRouting={setIsRouting}
+        onCancelRouting={cancelRouting}
         onOpenRouterModal={() => setIsRouterModalOpen(true)}
         onOpenHelpModal={() => setGuideModule('yol')}
         onOpenAuditModal={() => setIsValidationModalOpen(true)}
@@ -3256,22 +3425,20 @@ export default function App() {
         onExportTemplate={handleExportTemplate}
         onAddTransfer={() => setShowAddTransfer(true)}
         onUndo={handleUndo}
-        canUndo={true}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode(!isDarkMode)}
+        onPickDesign={pickDesign}
         onSwitchToDesktop={() => handleSetViewFormat('desktop')}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         selectedShippingDates={selectedShippingDates || []}
         allShippingDates={allOrderShippingDates || []}
         onSelectShippingDate={handleQuickDateSelect}
-        truckTypes={routingLimits?.truckTypes || []}
         zones={zones || []}
         streetHighlights={streetHighlights || []}
         onUpdateZonePolygon={(id, polygon) => {
           setZones(prev => prev.map(z => z.id === id ? { ...z, polygon } : z));
         }}
-        routeVersions={routeVersions}
         storeMarkerLabelMode={storeMarkerLabelMode}
         showAllRouteLines={showAllRouteLines}
         onToggleAllRouteLines={() => setShowAllRouteLines(!showAllRouteLines)}
@@ -3279,7 +3446,7 @@ export default function App() {
     );
 
     return (
-      <div className={cn("w-full h-full h-[100dvh] overflow-hidden flex flex-col bg-background text-foreground", isDarkMode && "dark")}>
+      <div className="w-full h-[100dvh] overflow-hidden flex flex-col bg-background text-foreground">
         {isSmallScreen || !showDeviceFrame ? (
           <div className="w-full h-full flex-1 overflow-hidden flex flex-col">
             {mobileContent}
@@ -3294,6 +3461,11 @@ export default function App() {
           </AndroidDeviceFrame>
         )}
         <DirectoryConflictHost />
+        {sheetsWindow}
+        {quickWindow}
+        {resultWindow}
+        {toastView('bottom-[88px]')}
+        <LookCard onBack={lookBack} className="left-3 right-3 bottom-20 !w-auto" />
 
         {/* Global Modals for Mobile */}
         <HelpModal 
@@ -3362,18 +3534,28 @@ export default function App() {
     );
   }
 
+  const activeFilters = (rangeValues.min ? 1 : 0) + (rangeValues.max ? 1 : 0) + selectedDays.length + selectedRegions.length + selectedTimes.length
+    + selectedStatuses.length + selectedTruckTypes.length + selectedShippingDates.length + selectedWarehouseTypes.length;
   const railModules = [
+    { page: 'home', icon: Truck, label: t('pageDay') },
     { page: 'routing', icon: Navigation, label: t('pageRouting') },
     { page: 'rota', icon: Users, label: t('pageRota') },
     { page: 'forecast', icon: TrendingUp, label: t('pageForecast') },
     { page: 'stores', icon: MapPin, label: t('pageStores') },
   ] as const;
-  const railTool = 'w-[60px] py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-[10.5px] font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors';
+  const sign = design === 'magistral';
+  const railTool = sign
+    ? 'w-[74px] py-1.5 rounded-lg flex flex-col items-center gap-1 text-[11.5px] leading-none font-semibold text-nav-muted hover:bg-white/15 hover:text-white cursor-pointer transition-colors'
+    : 'w-[60px] py-1.5 rounded-lg flex flex-col items-center gap-0.5 text-[10.5px] font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors';
   const barBtn = 'h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border bg-card text-[13px] font-semibold hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors disabled:opacity-40 disabled:pointer-events-none';
   const navTool = 'h-8 px-2 inline-flex items-center gap-1.5 rounded-md text-[12.5px] text-nav-muted hover:text-nav-foreground hover:bg-white/10 cursor-pointer transition-colors';
   const headBtn = 'h-9 px-3 inline-flex items-center gap-1.5 rounded-lg border bg-card text-[13px] font-semibold hover:bg-muted cursor-pointer transition-colors disabled:opacity-40 disabled:pointer-events-none';
+  const quickButton = (className: string, iconSize: number, labelClass: string) => (
+    <button type="button" className={className} onClick={openQuick} title={`${t('qsTitle')} (Ctrl+K)`} aria-label={t('qsTitle')} aria-keyshortcuts="Control+K" id="btn-quick-search">
+      <Search size={iconSize} /><span className={labelClass}>{t('qsButton')}</span>
+    </button>
+  );
   const unroutedNames = Array.from(new Set(orders.filter(o => o.status !== 'in-route').map(o => o.customerName))).slice(0, 5);
-  const showUnroutedOnMap = () => { setYolView('map'); setSelectedStatuses(['not-in-route']); setLeftPanelTab('stores'); setIsLeftCollapsed(false); };
 
   const yolHead = (
     <div className="shrink-0 border-b bg-card px-5 py-3 flex flex-wrap items-center gap-x-7 gap-y-3 z-[1100] relative">
@@ -3418,8 +3600,9 @@ export default function App() {
         </label>
         <button type="button" className={cn(headBtn, 'w-9 px-0 justify-center')} onClick={handleExportTemplate} title={t('btnExportTemplate')} aria-label={t('btnExportTemplate')}><FileSpreadsheet size={15} /></button>
         <button type="button" className={cn(headBtn, 'w-9 px-0 justify-center')} onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} aria-label={t('transferAddTitle')} id="btn-add-transfer"><ArrowLeftRight size={15} /></button>
-        <button type="button" className={headBtn} onClick={handleExportData} disabled={routes.length === 0} title="Экспорт сформированных маршрутов в Excel (.xlsx)">
-          <Download size={15} /><span className="hidden xl:inline">Экспорт</span>
+        <button type="button" className={headBtn} onClick={() => setSheets({})} disabled={routes.length === 0} title={t('daySheets')} aria-label={t('daySheets')} id="btn-driver-sheets"><Printer size={15} /><span className="hidden 2xl:inline">{t('daySheets')}</span></button>
+        <button type="button" className={headBtn} onClick={handleExportData} disabled={routes.length === 0} title={t('btnExportRoutesHint')}>
+          <Download size={15} /><span className="hidden 2xl:inline">{t('btnExportRoutes')}</span>
         </button>
         <button type="button" onClick={() => setIsRouterModalOpen(true)} title={t('btnRouter')}
           className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-semibold hover:bg-primary/90 cursor-pointer">
@@ -3430,7 +3613,7 @@ export default function App() {
   );
 
   return (
-    <div className={cn("flex h-full h-[100dvh] w-full bg-background text-foreground overflow-hidden font-sans relative", design === 'caspian' ? 'flex-row' : 'flex-col')}>
+    <div className={cn("flex h-full h-[100dvh] w-full bg-background text-foreground overflow-hidden font-sans relative", hasRail(design) ? 'flex-row' : 'flex-col')}>
       {design === 'classic' && (
         <>
       {/* Top Panel */}
@@ -3449,8 +3632,8 @@ export default function App() {
               onClick={() => setCurrentPage('home')}
               className="px-2.5 sm:px-3 h-8 gap-1.5 text-xs font-semibold"
             >
-              <LayoutDashboard size={14} /> 
-              <span className="hidden sm:inline">{t('homePage')}</span>
+              <Truck size={14} />
+              <span className="hidden sm:inline">{t('pageDay')}</span>
             </Button>
             <Button 
               variant={currentPage === 'routing' ? 'primary' : 'ghost'} 
@@ -3512,6 +3695,9 @@ export default function App() {
               <Button variant="outline" size="icon" className="h-8 w-8 shadow-xs hover:border-primary cursor-pointer" onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} id="btn-add-transfer">
                 <ArrowLeftRight size={15} />
               </Button>
+              <Button variant="outline" size="icon" className="h-8 w-8 shadow-xs hover:border-primary cursor-pointer" onClick={() => setSheets({})} disabled={routes.length === 0} title={t('daySheets')} id="btn-driver-sheets">
+                <Printer size={15} />
+              </Button>
               <Button 
                 variant="outline" 
                 size="sm" 
@@ -3520,11 +3706,11 @@ export default function App() {
                   routes.length === 0 ? "opacity-50 pointer-events-none text-muted-foreground" : "hover:border-emerald-500 hover:text-emerald-600 text-foreground border-emerald-500/30 bg-emerald-500/5"
                 )} 
                 onClick={handleExportData} 
-                title="Экспорт сформированных маршрутов в Excel (.xlsx)"
+                title={t('btnExportRoutesHint')}
                 disabled={routes.length === 0}
               >
                 <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
-                <span className="hidden xl:inline">Экспорт маршрутов (.xlsx)</span>
+                <span className="hidden xl:inline">{t('btnExportRoutes')}</span>
               </Button>
             </div>
           )}
@@ -3533,6 +3719,7 @@ export default function App() {
         <div className="flex items-center gap-2 xl:gap-3 shrink min-w-0 justify-end">
           {/* Quick Undo & Autosave icon buttons */}
           <div className="flex items-center gap-1.5 shrink-0">
+            {quickButton('h-8 px-2 inline-flex items-center gap-1.5 rounded-lg border border-input bg-background/90 text-xs font-semibold hover:border-primary shadow-xs cursor-pointer', 14, currentPage === 'routing' ? 'hidden 2xl:inline' : 'hidden md:inline')}
             <Button
               variant="outline"
               size="icon"
@@ -3554,11 +3741,13 @@ export default function App() {
             <CloudSyncButton cloud={cloud} details={cloudDetails} />
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 xl:gap-4 shrink min-w-0">
+          {currentPage === 'routing' && (
+          <div className="hidden 2xl:flex items-center gap-4 shrink min-w-0">
             <StatBlock label={t('statTotal')} data={stats.total} color="text-muted-foreground" rangeType={rangeType} />
             <StatBlock label={t('statInRoute')} data={stats.inRoute} color="text-green-500" isRoute rangeType={rangeType} />
             <StatBlock label={t('statNotInRoute')} data={stats.notInRoute} color="text-orange-500" rangeType={rangeType} />
           </div>
+          )}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Switch to Android Mobile View (Icon button) */}
             <Button
@@ -3575,7 +3764,7 @@ export default function App() {
               variant="outline"
               size="sm"
               className="h-8 px-2 gap-1.5 text-xs font-semibold cursor-pointer"
-              onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}
+              onClick={() => setGuideModule(PAGE_GUIDE[currentPage])}
               title="Təlimat (Azərbaycan dilində)"
               id="btn-module-guide"
             >
@@ -3652,6 +3841,7 @@ export default function App() {
           </button>
           <nav className="flex items-center gap-0.5" aria-label={t('homePage')}>
             {([
+              ['home', Truck, t('pageDay'), ''],
               ['routing', Navigation, t('pageRouting'), ''],
               ['rota', Users, t('pageRota'), 'hidden md:inline'],
               ['forecast', TrendingUp, t('pageForecast'), 'hidden md:inline'],
@@ -3693,6 +3883,9 @@ export default function App() {
               <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer" onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} id="btn-add-transfer">
                 <ArrowLeftRight size={15} />
               </Button>
+              <Button variant="ghost" size="icon" className="h-8 w-8 cursor-pointer" onClick={() => setSheets({})} disabled={routes.length === 0} title={t('daySheets')} id="btn-driver-sheets">
+                <Printer size={15} />
+              </Button>
               <Button
                 variant="ghost"
                 size="sm"
@@ -3701,16 +3894,17 @@ export default function App() {
                   routes.length === 0 && "opacity-50 pointer-events-none text-muted-foreground"
                 )}
                 onClick={handleExportData}
-                title="Экспорт сформированных маршрутов в Excel (.xlsx)"
+                title={t('btnExportRoutesHint')}
                 disabled={routes.length === 0}
               >
                 <Download size={15} />
-                <span className="hidden 2xl:inline">Экспорт маршрутов (.xlsx)</span>
+                <span className="hidden 2xl:inline">{t('btnExportRoutes')}</span>
               </Button>
               <span className="w-px h-5 bg-border mx-1 shrink-0" aria-hidden="true" />
             </>
           )}
 
+          {quickButton('h-8 px-2 inline-flex items-center gap-1.5 rounded-md text-xs font-semibold hover:bg-accent hover:text-accent-foreground cursor-pointer', 15, 'hidden xl:inline')}
           <Button variant="ghost" size="icon" onClick={handleUndo} className="h-8 w-8 cursor-pointer" title={t('btnUndo')}>
             <RotateCcw size={14} />
           </Button>
@@ -3733,7 +3927,7 @@ export default function App() {
             variant="ghost"
             size="sm"
             className="h-8 px-2 gap-1.5 text-xs font-semibold cursor-pointer"
-            onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}
+            onClick={() => setGuideModule(PAGE_GUIDE[currentPage])}
             title="Təlimat (Azərbaycan dilində)"
             id="btn-module-guide"
           >
@@ -3789,49 +3983,50 @@ export default function App() {
         </>
       )}
 
-      {design === 'caspian' && (
-        <>
-      {/* Module rail: the four modules with names, then the tools that belong to the whole app */}
-      <nav aria-label={t('railModules')} className="w-[76px] shrink-0 border-r bg-card flex flex-col items-center py-3 gap-1 z-[2100]">
+      {hasRail(design) && (
+      /* Module rail: search, the modules with names, then the tools that belong to the whole app. In «Магистраль» it is a blue road sign */
+      <nav aria-label={t('railModules')} className={cn('shrink-0 flex flex-col items-center py-3 gap-1 z-[2100]', sign ? 'w-[84px] bg-nav text-nav-foreground' : 'w-[76px] border-r bg-card')}>
         <button
           type="button"
           onClick={() => setCurrentPage('home')}
           title={t('homePage')}
           aria-label={t('homePage')}
-          className={cn('w-10 h-10 mb-3 rounded-xl bg-primary text-primary-foreground grid place-items-center text-[17px] font-bold cursor-pointer', currentPage === 'home' && 'ring-2 ring-offset-2 ring-offset-card ring-primary/40')}
-        >P</button>
+          className={sign
+            ? 'w-14 h-14 mb-1 shrink-0 rounded-[10px] grid place-items-center text-white cursor-pointer hover:bg-white/15'
+            : cn('w-10 h-10 mb-2 shrink-0 rounded-xl bg-primary text-primary-foreground grid place-items-center text-[17px] font-bold cursor-pointer', currentPage === 'home' && 'ring-2 ring-offset-2 ring-offset-card ring-primary/40')}
+        >{sign ? <Logo size={42} /> : 'P'}</button>
+        {quickButton(railTool, 18, 'max-w-full truncate px-0.5')}
+        <span className={cn('w-10 h-px my-1 shrink-0', sign ? 'bg-white/30' : 'bg-border')} aria-hidden="true" />
         {railModules.map(({ page, icon: Icon, label }) => (
           <button
             key={page}
             type="button"
             onClick={() => setCurrentPage(page)}
             aria-current={currentPage === page ? 'page' : undefined}
-            className={cn(railTool, 'py-2', currentPage === page && 'bg-accent text-accent-foreground font-semibold')}
+            className={cn(railTool, 'py-2', sign && 'py-2.5 text-[12.5px]', currentPage === page && (sign ? 'bg-white text-[#0A4380] hover:bg-white hover:text-[#0A4380] font-bold' : 'bg-accent text-accent-foreground font-semibold'))}
           >
-            <Icon size={18} className={currentPage === page ? 'text-primary' : undefined} />
+            <Icon size={sign ? 20 : 18} strokeWidth={sign ? 2.3 : 2} className={currentPage === page && !sign ? 'text-primary' : undefined} />
             <span className="max-w-full truncate px-0.5">{label}</span>
           </button>
         ))}
-        <div className="mt-auto flex flex-col items-center gap-1">
+        <div className={cn('rail-tools mt-auto flex flex-col items-center gap-0.5', sign && 'rail-tools-sign')}>
           <CloudSyncButton cloud={cloud} details={cloudDetails} placement="side" />
-          <button type="button" className={railTool} id="btn-module-guide" title="Təlimat (Azərbaycan dilində)"
-            onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}>
-            <BookOpen size={17} /><span>Təlimat</span>
+          <button type="button" className={railTool} id="btn-module-guide" title="Təlimat (Azərbaycan dilində)" onClick={() => setGuideModule(PAGE_GUIDE[currentPage])}>
+            <BookOpen size={17} /><span className="rail-name">Təlimat</span>
           </button>
-          <button type="button" className={railTool} onClick={() => setIsHelpOpen(true)} title={t('btnHelp')}>
-            <HelpCircle size={17} /><span className="max-w-full truncate px-0.5">{t('btnHelp')}</span>
+          <button type="button" className={railTool} onClick={() => setIsHelpOpen(true)} title={t('btnHelp')} aria-label={t('btnHelp')}>
+            <HelpCircle size={17} /><span className="rail-name max-w-full truncate px-0.5">{t('btnHelp')}</span>
           </button>
-          <button type="button" className={railTool} onClick={() => handleSetViewFormat('mobile')} title={t('viewFormatMobile')}>
-            <Smartphone size={17} /><span>{t('railMobile')}</span>
+          <button type="button" className={railTool} onClick={() => handleSetViewFormat('mobile')} title={t('viewFormatMobile')} aria-label={t('viewFormatMobile')}>
+            <Smartphone size={17} /><span className="rail-name">{t('railMobile')}</span>
           </button>
-          <DesignPicker onPick={pickDesign} placement="side" triggerClassName={railTool} iconSize={17} labelClassName="max-w-full truncate px-0.5" />
-          <button type="button" className={railTool} onClick={() => setIsDarkMode(!isDarkMode)} title={isDarkMode ? t('btnLightMode') : t('btnDarkMode')}>
-            {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}<span>{t('railTheme')}</span>
+          <DesignPicker onPick={pickDesign} placement="side" triggerClassName={railTool} iconSize={17} labelClassName="rail-name max-w-full truncate px-0.5" />
+          <button type="button" className={railTool} onClick={() => setIsDarkMode(!isDarkMode)} title={isDarkMode ? t('btnLightMode') : t('btnDarkMode')} aria-label={isDarkMode ? t('btnLightMode') : t('btnDarkMode')}>
+            {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}<span className="rail-name">{t('railTheme')}</span>
           </button>
-          <LanguageSelector placement="side" className="mt-1" />
+          <LanguageSelector placement="side" className={cn('mt-1', sign && '[&>button]:bg-transparent [&>button]:border-white/45 [&>button]:shadow-none [&>button:hover]:bg-white/15 [&>button>svg]:text-white')} />
         </div>
       </nav>
-        </>
       )}
 
       {/* «Ведомость»: a dark strip with the name and the modules, like the head of a printed report */}
@@ -3852,9 +4047,10 @@ export default function App() {
           title={isAutosaving ? t('saving') : (lastAutosaveTime ? t('autosavedAt', { time: lastAutosaveTime }) : t('autosave30s'))}>
           <Save size={13} className={isAutosaving ? 'text-warning animate-pulse' : undefined} /> {isAutosaving ? t('saving') : t('railSaved')}
         </span>
+        {quickButton(navTool, 15, 'hidden lg:inline')}
         <span className="[&_button]:text-nav-muted [&_button:hover]:bg-white/10"><CloudSyncButton cloud={cloud} details={cloudDetails} variant="mobile" /></span>
         <button type="button" className={navTool} id="btn-module-guide" title="Təlimat (Azərbaycan dilində)"
-          onClick={() => setGuideModule(currentPage === 'rota' ? 'ritm' : currentPage === 'forecast' ? 'proqnoz' : currentPage === 'stores' ? 'magazalar' : 'yol')}>
+          onClick={() => setGuideModule(PAGE_GUIDE[currentPage])}>
           <BookOpen size={15} /><span className="hidden xl:inline">Təlimat</span>
         </button>
         <button type="button" className={navTool} onClick={() => setIsHelpOpen(true)} title={t('btnHelp')} aria-label={t('btnHelp')}><HelpCircle size={15} /></button>
@@ -3867,14 +4063,14 @@ export default function App() {
       </nav>
       )}
 
-      {/* the module area (next to the rail in «Каспий», under the top bar elsewhere) */}
+      {/* the module area (next to the rail, under the top bar elsewhere) */}
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden relative">
-      {design === 'caspian' && (
+      {hasRail(design) && (
         <>
-      {(currentPage === 'routing' || currentPage === 'home') && (
+      {currentPage === 'routing' && (
         <header className="h-14 shrink-0 border-b bg-card flex items-center gap-2 px-4 z-[2000] relative">
-          <h1 className="text-[17px] font-bold leading-none mr-1">{currentPage === 'routing' ? t('pageRouting') : t('homePage')}</h1>
-          {currentPage === 'routing' && (
+          <h1 className="text-[17px] font-bold leading-none mr-1">{t('pageRouting')}</h1>
+          {(
             <>
               <span className="ml-auto" />
               <button type="button" onClick={handleUndo} className={cn(barBtn, 'w-9 px-0 justify-center')} title={t('btnUndo')} aria-label={t('btnUndo')}>
@@ -3897,9 +4093,12 @@ export default function App() {
               <button type="button" className={cn(barBtn, 'w-9 px-0 justify-center')} onClick={() => setShowAddTransfer(true)} title={t('transferAddTitle')} aria-label={t('transferAddTitle')} id="btn-add-transfer">
                 <ArrowLeftRight size={15} />
               </button>
+              <button type="button" className={barBtn} onClick={() => setSheets({})} disabled={routes.length === 0} title={t('daySheets')} id="btn-driver-sheets">
+                <Printer size={15} /><span className="hidden xl:inline">{t('daySheets')}</span>
+              </button>
               <button type="button" className={barBtn} onClick={handleExportData} disabled={routes.length === 0}
-                title="Экспорт сформированных маршрутов в Excel (.xlsx)">
-                <Download size={15} /><span className="hidden xl:inline">Экспорт маршрутов</span>
+                title={t('btnExportRoutesHint')}>
+                <Download size={15} /><span className="hidden 2xl:inline">{t('btnExportRoutes')}</span>
               </button>
               <button type="button" onClick={() => setIsRouterModalOpen(true)} title={t('btnRouter')}
                 className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-lg bg-primary text-primary-foreground text-[13px] font-semibold hover:bg-primary/90 cursor-pointer">
@@ -3913,16 +4112,14 @@ export default function App() {
       )}
 
       <div className="flex flex-1 overflow-hidden relative">
+        <ModuleBoundary resetKey={currentPage}>
         {currentPage === 'home' && (
-          <div className="flex-1 flex items-center justify-center bg-background">
-            <div className="text-center space-y-4">
-              <h2 className="text-4xl font-bold text-muted-foreground opacity-20">{t('homePage')}</h2>
-              <p className="text-muted-foreground opacity-40">{t('emptyPageNotice')}</p>
-            </div>
-          </div>
+          <React.Suspense fallback={<div className="flex-1 grid place-items-center text-muted-foreground">…</div>}>
+            {dayPage}
+          </React.Suspense>
         )}
 
-        {currentPage === 'stores' && <DirectoryPage />}
+        {currentPage === 'stores' && <DirectoryPage openKey={directoryCard} onOpened={() => setDirectoryCard(null)} />}
 
         {currentPage === 'forecast' && (
           <React.Suspense fallback={<div className="flex-1 grid place-items-center text-muted-foreground">…</div>}>
@@ -3976,18 +4173,39 @@ export default function App() {
         >
           {!isLeftCollapsed && (
             <div className={cn("p-3 space-y-3 flex flex-col h-full w-full overflow-hidden", design === 'night' && "rounded-[14px]")}>
-              {design === 'caspian' && (
-                <div className="px-1 pt-1 pb-3 border-b">
+              {hasRail(design) && (
+                <div className={cn(sign ? 'pb-1' : 'px-1 pt-1 pb-3 border-b')}>
                   <PlanSummary
+                    sign={sign}
                     data={planSummary}
                     isRouting={isRouting}
                     canRoute={filteredStores.length > 0}
-                    onRun={handleRunRouting}
+                    onRun={() => { void handleRunRouting(); }}
                     onOpenParams={() => setIsRouterModalOpen(true)}
                     onShowUnrouted={() => { setSelectedStatuses(['not-in-route']); setLeftPanelTab('stores'); }}
                   />
                 </div>
               )}
+              {hasRail(design) ? (
+                /* one row: the filter of the list, then the numbers and the filters as buttons */
+                <div className="flex gap-1.5 shrink-0">
+                  <div className="relative flex-1 min-w-0">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+                    <Input placeholder={t('searchPlaceholder')} className="pl-9" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} />
+                  </div>
+                  <button type="button" id="toggle-stats-card-btn" onClick={() => setIsStatsCardOpen(prev => !prev)} aria-pressed={isStatsCardOpen}
+                    title={isStatsCardOpen ? t('hideStats') : t('showStats')} aria-label={isStatsCardOpen ? t('hideStats') : t('showStats')}
+                    className={cn('h-10 w-10 shrink-0 grid place-items-center rounded-lg border cursor-pointer transition-colors', isStatsCardOpen ? 'bg-accent text-accent-foreground border-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                    <BarChart2 size={17} />
+                  </button>
+                  <button type="button" id="toggle-filters-card-btn" onClick={() => setIsFiltersCardOpen(prev => !prev)} aria-pressed={isFiltersCardOpen}
+                    title={isFiltersCardOpen ? t('hideFilters') : t('showFilters')} aria-label={isFiltersCardOpen ? t('hideFilters') : t('showFilters')}
+                    className={cn('h-10 min-w-10 px-2 shrink-0 inline-flex items-center justify-center gap-1 rounded-lg border cursor-pointer transition-colors text-[13px] font-bold tabular-nums', isFiltersCardOpen || activeFilters > 0 ? 'bg-accent text-accent-foreground border-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground')}>
+                    <Filter size={17} />{activeFilters > 0 && activeFilters}
+                  </button>
+                </div>
+              ) : (
+              <>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
                 <Input 
@@ -4025,134 +4243,75 @@ export default function App() {
                   onClick={() => setIsFiltersCardOpen(prev => !prev)}
                   className={cn(
                     "flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer",
-                    isFiltersCardOpen || (
-                      (rangeValues.min ? 1 : 0) +
-                      (rangeValues.max ? 1 : 0) +
-                      selectedDays.length +
-                      selectedRegions.length +
-                      selectedTimes.length +
-                      selectedStatuses.length +
-                      selectedTruckTypes.length +
-                      selectedShippingDates.length +
-                      selectedWarehouseTypes.length
-                    ) > 0
+                    isFiltersCardOpen || activeFilters > 0
                       ? "bg-primary/10 border-primary text-primary shadow-xs ring-1 ring-primary/30"
                       : "bg-muted/40 hover:bg-muted/70 text-muted-foreground hover:text-foreground border-border"
                   )}
                   title={isFiltersCardOpen ? t('hideFilters') : t('showFilters')}
                 >
                   <div className="flex items-center gap-1.5 truncate">
-                    <Filter size={13} className={isFiltersCardOpen || (
-                      (rangeValues.min ? 1 : 0) +
-                      (rangeValues.max ? 1 : 0) +
-                      selectedDays.length +
-                      selectedRegions.length +
-                      selectedTimes.length +
-                      selectedStatuses.length +
-                      selectedTruckTypes.length +
-                      selectedShippingDates.length +
-                      selectedWarehouseTypes.length
-                    ) > 0 ? "text-primary" : "text-muted-foreground"} />
+                    <Filter size={13} className={isFiltersCardOpen || activeFilters > 0 ? "text-primary" : "text-muted-foreground"} />
                     <span className="truncate">{t('toggleFilters')}</span>
-                    {(
-                      (rangeValues.min ? 1 : 0) +
-                      (rangeValues.max ? 1 : 0) +
-                      selectedDays.length +
-                      selectedRegions.length +
-                      selectedTimes.length +
-                      selectedStatuses.length +
-                      selectedTruckTypes.length +
-                      selectedShippingDates.length +
-                      selectedWarehouseTypes.length
-                    ) > 0 && (
+                    {activeFilters > 0 && (
                       <span className="px-1 py-0.2 text-[9px] font-bold rounded-full bg-primary text-primary-foreground">
-                        {(rangeValues.min ? 1 : 0) +
-                         (rangeValues.max ? 1 : 0) +
-                         selectedDays.length +
-                         selectedRegions.length +
-                         selectedTimes.length +
-                         selectedStatuses.length +
-                         selectedTruckTypes.length +
-                         selectedShippingDates.length +
-                         selectedWarehouseTypes.length}
+                        {activeFilters}
                       </span>
                     )}
                   </div>
                   <ChevronDown size={13} className={cn("transition-transform duration-200 shrink-0", isFiltersCardOpen && "rotate-180 text-primary")} />
                 </button>
               </div>
+              </>
+              )}
 
               {/* General Data Card (Collapsible, hidden by default) */}
               {isStatsCardOpen && (
-                <Card className="p-2 animate-in fade-in-50 duration-200">
-                  <h3 className="text-[10px] font-semibold mb-1 uppercase tracking-wider text-muted-foreground">Общие данные (фильтр)</h3>
-                  <div className="grid grid-cols-3 gap-y-1 gap-x-2">
-                    <DataValue label="Вес" value={`${roundUp(filteredStats.weight)} кг`} />
-                    <DataValue label="Объём" value={`${roundUp(filteredStats.volume)} м³`} />
-                    <DataValue label="Заказчики" value={filteredStats.customers} />
-                    <DataValue label="Заказы" value={filteredStats.ordersCount} />
-                    <DataValue label="Sətir" value={filteredStats.satir} />
-                    <DataValue label="Общий путь" value={`${formatDec1(routes.reduce((sum, r) => sum + (r.distance || 0), 0))} км`} />
-                  </div>
-
-                  {/* Warehouse Type in General Data */}
-                  <div className="mt-2 pt-1.5 border-t space-y-1 text-[10px]">
-                    <div className="flex items-center justify-between">
-                      <span className="text-muted-foreground font-semibold flex items-center gap-1">
-                        <Building2 size={11} className="text-primary" />
-                        Тип склада:
-                      </span>
-                      <span className="font-bold text-foreground">
-                        {filteredWarehouseStats.primaryType}
-                      </span>
+                <Card className="p-3 space-y-3 text-[13px] animate-in fade-in-50 duration-200">
+                  <h3 className="font-semibold">{t('toggleStats')}{(activeFilters > 0 || searchQuery) && <span className="font-normal text-muted-foreground">, {t('flFiltered')}</span>}</h3>
+                  <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
+                    <DataValue label={t('volume')} value={`${dayWords.num(filteredStats.volume, 1)} ${t('unitM3')}`} />
+                    <DataValue label={t('weight')} value={`${dayWords.num(filteredStats.weight)} ${t('unitKg')}`} />
+                    <DataValue label={t('satir')} value={dayWords.num(filteredStats.satir)} />
+                    <DataValue label={t('flOrders')} value={dayWords.num(filteredStats.ordersCount)} />
+                    <DataValue label={t('tabStores')} value={dayWords.num(filteredStats.customers)} />
+                    <DataValue label={t('flRoad')} value={`${dayWords.num(routeInsights.reduce((sum, i) => sum + i.km, 0))} ${t('unitKm')}`} />
+                  </dl>
+                  {filteredWarehouseStats.breakdown.length > 0 && (
+                    <div className="border-t pt-2 space-y-1">
+                      {filteredWarehouseStats.breakdown.map((b, bIdx) => (
+                        <div key={`wh-breakdown-${b.name || 'item'}-${bIdx}`} className="flex items-baseline justify-between gap-3">
+                          <span className="truncate">{b.name === 'Не указан' ? t('filterNone') : b.name}</span>
+                          <span className="text-muted-foreground tabular-nums whitespace-nowrap">{dayWords.count('dayOrders', b.ordersCount)}, {dayWords.num(b.volume, 1)} {t('unitM3')}</span>
+                        </div>
+                      ))}
                     </div>
-                    {filteredWarehouseStats.breakdown.length > 0 && (
-                      <div className="flex flex-wrap gap-1 pt-0.5">
-                        {filteredWarehouseStats.breakdown.map((b, bIdx) => (
-                          <span key={`wh-breakdown-${b.name || 'item'}-${bIdx}`} className="px-1.5 py-0.5 rounded bg-muted/60 text-muted-foreground font-mono text-[9px] border border-border/40">
-                            <strong className="text-foreground">{b.name}</strong>: {b.ordersCount} зак. ({roundUp(b.volume)} м³)
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  )}
                   {routes.length > 0 && (
-                    <div className="mt-2 pt-1.5 border-t flex items-center justify-between text-[10px]">
-                      <span className="text-muted-foreground font-medium">Правильный путь (OSRM):</span>
-                      <span className="font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                        {routes.filter(r => r.isRealRoad).length} из {routes.length}
-                      </span>
+                    <div className="border-t pt-2 flex items-baseline justify-between gap-3">
+                      <span>{t('flRoadLines')}</span>
+                      <span className="text-muted-foreground tabular-nums whitespace-nowrap">{t('flOf', { a: routes.filter(r => r.isRealRoad).length, b: routes.length })}</span>
                     </div>
                   )}
 
-                  {/* Store Marker Label Mode Switcher (Multi-select) */}
-                  <div className="mt-2 pt-1.5 border-t space-y-1">
-                    <div className="flex items-center justify-between text-[10px]">
-                      <span className="text-muted-foreground font-semibold flex items-center gap-1">
-                        <Tag size={11} className="text-primary" />
-                        Иконка магазина (мультивыбор):
-                      </span>
-                      <span className="text-[9px] font-bold text-primary truncate max-w-[140px]" title="Выбранные метки">
-                        {(Array.isArray(storeMarkerLabelMode) ? storeMarkerLabelMode : [storeMarkerLabelMode || 'volume'])
-                          .map(m => m === 'volume' ? 'Объём' : m === 'weight' ? 'Вес' : m === 'items' ? 'Товар' : m === 'code' ? 'Код' : 'Назв.')
-                          .join(' + ')}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1 bg-muted/40 p-0.5 rounded-lg border border-border/60">
+                  {/* What the pins on the map say (several at once) */}
+                  <div className="border-t pt-2 space-y-1.5">
+                    <div>{t('flPin')}</div>
+                    <div className="grid grid-cols-5 gap-1">
                       {[
-                        { id: 'code' as StoreMarkerLabelOption, label: 'Код', title: 'Код магазина' },
-                        { id: 'name' as StoreMarkerLabelOption, label: 'Назв.', title: 'Название магазина' },
-                        { id: 'volume' as StoreMarkerLabelOption, label: 'Объём', title: 'Объём (м³)' },
-                        { id: 'weight' as StoreMarkerLabelOption, label: 'Вес', title: 'Вес (кг)' },
-                        { id: 'items' as StoreMarkerLabelOption, label: 'Товар', title: 'Количество товаров/sətir' },
-                      ].map((mode, mIdx) => {
+                        { id: 'code' as StoreMarkerLabelOption, label: t('flPinCode') },
+                        { id: 'name' as StoreMarkerLabelOption, label: t('flPinName') },
+                        { id: 'volume' as StoreMarkerLabelOption, label: t('volume') },
+                        { id: 'weight' as StoreMarkerLabelOption, label: t('weight') },
+                        { id: 'items' as StoreMarkerLabelOption, label: t('flPinItems') },
+                      ].map(mode => {
                         const currentList = Array.isArray(storeMarkerLabelMode) ? storeMarkerLabelMode : [storeMarkerLabelMode || 'volume'];
                         const isSelected = currentList.includes(mode.id);
                         return (
                           <button
-                            key={`marker-mode-${mode.id}-${mIdx}`}
+                            key={mode.id}
                             type="button"
                             id={`store-marker-mode-${mode.id}`}
+                            aria-pressed={isSelected}
                             onClick={() => {
                               setStoreMarkerLabelMode(prev => {
                                 const arr = Array.isArray(prev) ? prev : [prev || 'volume'];
@@ -4165,21 +4324,14 @@ export default function App() {
                               });
                             }}
                             className={cn(
-                              "py-1 px-0.5 text-[9.5px] font-bold rounded-md transition-all text-center truncate cursor-pointer flex items-center justify-center gap-0.5",
-                              isSelected
-                                ? "bg-primary text-primary-foreground shadow-xs ring-1 ring-primary/40"
-                                : "text-muted-foreground hover:text-foreground hover:bg-background/80"
+                              'h-8 px-1 rounded-lg border text-[12.5px] font-medium truncate transition-colors cursor-pointer',
+                              isSelected ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-muted'
                             )}
-                            title={mode.title}
                           >
-                            {isSelected && <Check size={8} className="shrink-0" />}
-                            <span>{mode.label}</span>
+                            {mode.label}
                           </button>
                         );
                       })}
-                    </div>
-                    <div className="text-[8.5px] text-muted-foreground text-center font-mono">
-                      Формат: код  название - объём/вес/товар
                     </div>
                   </div>
                 </Card>
@@ -4187,10 +4339,10 @@ export default function App() {
 
               {/* Filters Card (Collapsible, hidden by default, quick date selection removed) */}
               {isFiltersCardOpen && (
-                <Card className="p-2 overflow-visible animate-in fade-in-50 duration-200">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Фильтры</h3>
-                    <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[9px]" onClick={() => {
+                <Card className="p-3 space-y-3 text-[13px] overflow-visible animate-in fade-in-50 duration-200">
+                  <div className="flex items-center justify-between gap-3">
+                    <h3 className="font-semibold">{t('toggleFilters')}</h3>
+                    <button type="button" className="text-primary font-medium hover:underline cursor-pointer" onClick={() => {
                       setRangeValues({ min: '', max: '' });
                       setSelectedDays([]);
                       setSelectedRegions([]);
@@ -4200,135 +4352,47 @@ export default function App() {
                       setSelectedShippingDates([]);
                       setSelectedWarehouseTypes([]);
                       setQuickDateFilter(null);
-                    }}>Очистить</Button>
+                    }}>{t('flNoFilters')}</button>
                   </div>
-                  <div className="space-y-2">
-                    <div className="space-y-1">
-                      <button 
-                        className="text-[9px] text-primary font-bold uppercase hover:underline"
-                        onClick={() => setRangeType(prev => prev === 'volume' ? 'weight' : prev === 'weight' ? 'satir' : 'volume')}
-                      >
-                        {rangeType === 'volume' ? 'Объём' : rangeType === 'weight' ? 'Вес' : 'Sətir'} (Мин/Макс)
-                      </button>
-                      <div className="flex gap-1">
-                        <Input placeholder="Мин" value={rangeValues.min} onChange={(e) => setRangeValues({...rangeValues, min: e.target.value})} className="h-7 text-[11px] px-2" />
-                        <Input placeholder="Макс" value={rangeValues.max} onChange={(e) => setRangeValues({...rangeValues, max: e.target.value})} className="h-7 text-[11px] px-2" />
-                      </div>
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-3 gap-1">
+                      {([['volume', t('volume')], ['weight', t('weight')], ['satir', t('satir')]] as const).map(([id, label]) => (
+                        <button key={id} type="button" aria-pressed={rangeType === id} onClick={() => setRangeType(id)}
+                          className={cn('h-8 px-1 rounded-lg border text-[12.5px] font-medium truncate transition-colors cursor-pointer', rangeType === id ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-muted')}>
+                          {label}
+                        </button>
+                      ))}
                     </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <Input inputMode="decimal" placeholder={t('flFrom')} aria-label={t('flFrom')} value={rangeValues.min} onChange={(e) => setRangeValues({...rangeValues, min: e.target.value})} className="h-9 text-[13px] px-2.5" />
+                      <Input inputMode="decimal" placeholder={t('flTo')} aria-label={t('flTo')} value={rangeValues.max} onChange={(e) => setRangeValues({...rangeValues, max: e.target.value})} className="h-9 text-[13px] px-2.5" />
+                    </div>
+                  </div>
 
-                  <div className="grid grid-cols-2 gap-1 relative">
-                    <DropdownFilter 
-                      label="День" 
-                      isOpen={openDropdown === 'day'} 
-                      onToggle={() => setOpenDropdown(prev => prev === 'day' ? null : 'day')}
-                      onClose={() => setOpenDropdown(null)}
-                    >
-                      {[1,2,3,4,5,6,7].map((d, dIdx) => (
-                        <FilterItem 
-                          key={`filter-day-${d}-${dIdx}`} 
-                          label={['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][d-1]} 
-                          checked={selectedDays.includes(d)}
-                          onChange={() => setSelectedDays(prev => prev.includes(d) ? prev.filter(i => i !== d) : [...prev, d])}
-                        />
-                      ))}
-                    </DropdownFilter>
-
-                    <DropdownFilter 
-                      label="Регион" 
-                      isOpen={openDropdown === 'region'} 
-                      onToggle={() => setOpenDropdown(prev => prev === 'region' ? null : 'region')}
-                      onClose={() => setOpenDropdown(null)}
-                    >
-                      {Array.from(new Set(orders.map(o => o.region))).map((r: string, rIdx: number) => (
-                        <FilterItem 
-                          key={`filter-reg-${r}-${rIdx}`} 
-                          label={r} 
-                          checked={selectedRegions.includes(r)}
-                          onChange={() => setSelectedRegions(prev => prev.includes(r) ? prev.filter(i => i !== r) : [...prev, r])}
-                        />
-                      ))}
-                    </DropdownFilter>
-
-                    <DropdownFilter 
-                      label="Время" 
-                      isOpen={openDropdown === 'time'} 
-                      onToggle={() => setOpenDropdown(prev => prev === 'time' ? null : 'time')}
-                      onClose={() => setOpenDropdown(null)}
-                    >
-                      {Array.from(new Set(orders.map(o => o.timeSlot))).map((t: string, tIdx: number) => (
-                        <FilterItem 
-                          key={`filter-time-${t}-${tIdx}`} 
-                          label={t} 
-                          checked={selectedTimes.includes(t)}
-                          onChange={() => setSelectedTimes(prev => prev.includes(t) ? prev.filter(i => i !== t) : [...prev, t])}
-                        />
-                      ))}
-                    </DropdownFilter>
-
-                    <DropdownFilter 
-                      label="Статус" 
-                      isOpen={openDropdown === 'status'} 
-                      onToggle={() => setOpenDropdown(prev => prev === 'status' ? null : 'status')}
-                      onClose={() => setOpenDropdown(null)}
-                    >
-                      <FilterItem 
-                        label="В маршруте" 
-                        checked={selectedStatuses.includes('in-route')}
-                        onChange={() => setSelectedStatuses(prev => prev.includes('in-route') ? prev.filter(i => i !== 'in-route') : [...prev, 'in-route'])}
-                      />
-                      <FilterItem 
-                        label="Не в маршруте" 
-                        checked={selectedStatuses.includes('not-in-route')}
-                        onChange={() => setSelectedStatuses(prev => prev.includes('not-in-route') ? prev.filter(i => i !== 'not-in-route') : [...prev, 'not-in-route'])}
-                      />
-                    </DropdownFilter>
-
-                    <DropdownFilter 
-                      label="Тип авто" 
-                      isOpen={openDropdown === 'truck'} 
-                      onToggle={() => setOpenDropdown(prev => prev === 'truck' ? null : 'truck')}
-                      onClose={() => setOpenDropdown(null)}
-                    >
-                      {routingLimits.truckTypes.map((t: TruckType, tIdx: number) => (
-                        <FilterItem 
-                          key={`filter-truck-${t.id || t.name}-${tIdx}`} 
-                          label={t.name} 
-                          checked={selectedTruckTypes.includes(t.name)}
-                          onChange={() => setSelectedTruckTypes(prev => prev.includes(t.name) ? prev.filter(i => i !== t.name) : [...prev, t.name])}
-                        />
-                      ))}
-                    </DropdownFilter>
-
-                    <DropdownFilter 
-                      label="Дата" 
-                      isOpen={openDropdown === 'shippingDate'} 
+                  <div className="grid grid-cols-2 gap-1.5 relative">
+                    <DropdownFilter
+                      label={t('flDate')}
+                      chosen={selectedShippingDates.length}
+                      isOpen={openDropdown === 'shippingDate'}
                       onToggle={() => setOpenDropdown(prev => prev === 'shippingDate' ? null : 'shippingDate')}
                       onClose={() => setOpenDropdown(null)}
                     >
-                      <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-border/60 text-[10px]">
-                        <button
-                          type="button"
-                          className="text-primary font-bold hover:underline flex items-center gap-1"
-                          onClick={() => handleQuickDateSelect('all')}
-                        >
-                          Все даты (Сбросить)
-                        </button>
-                        {selectedShippingDates.length > 0 && (
-                          <span className="text-[9px] text-muted-foreground font-mono">
-                            Выбрано: {selectedShippingDates.length}
-                          </span>
-                        )}
-                      </div>
+                      <button
+                        type="button"
+                        className="w-full text-left px-2 py-1.5 mb-1 rounded text-primary font-medium hover:bg-accent cursor-pointer"
+                        onClick={() => handleQuickDateSelect('all')}
+                      >
+                        {t('filterAllDates')}
+                      </button>
                       {allOrderShippingDates.map((d: string, dIdx: number) => {
-                        const isToday = todayMatchingDates.includes(d);
-                        const isTomorrow = tomorrowMatchingDates.includes(d);
+                        const note = todayMatchingDates.includes(d) ? `, ${t('dayToday')}` : tomorrowMatchingDates.includes(d) ? `, ${t('flTomorrow')}` : '';
                         const count = orders.filter(o => normalizeDateStr(o.shippingDate) === d).length;
-                        const badgeText = isToday ? ' (Сегодня)' : isTomorrow ? ' (Завтра)' : '';
                         const isChecked = selectedShippingDates.some(sel => normalizeDateStr(sel) === d);
                         return (
-                          <FilterItem 
-                            key={`filter-date-${d}-${dIdx}`} 
-                            label={`${d}${badgeText} (${count})`} 
+                          <FilterItem
+                            key={`filter-date-${d}-${dIdx}`}
+                            label={`${d}${note}`}
+                            count={count}
                             checked={isChecked}
                             onChange={() => {
                               setQuickDateFilter(null);
@@ -4357,29 +4421,116 @@ export default function App() {
                       })}
                     </DropdownFilter>
 
-                    <DropdownFilter 
-                      label="Тип склада" 
-                      isOpen={openDropdown === 'warehouseType'} 
+                    <DropdownFilter
+                      label={t('filterRegion')}
+                      chosen={selectedRegions.length}
+                      right
+                      isOpen={openDropdown === 'region'}
+                      onToggle={() => setOpenDropdown(prev => prev === 'region' ? null : 'region')}
+                      onClose={() => setOpenDropdown(null)}
+                    >
+                      {Array.from(new Set(orders.map(o => o.region))).map((region: string, rIdx: number) => (
+                        <FilterItem
+                          key={`filter-reg-${region}-${rIdx}`}
+                          label={region}
+                          count={orders.filter(o => o.region === region).length}
+                          checked={selectedRegions.includes(region)}
+                          onChange={() => setSelectedRegions(prev => prev.includes(region) ? prev.filter(i => i !== region) : [...prev, region])}
+                        />
+                      ))}
+                    </DropdownFilter>
+
+                    <DropdownFilter
+                      label={t('filterStatus')}
+                      chosen={selectedStatuses.length}
+                      isOpen={openDropdown === 'status'}
+                      onToggle={() => setOpenDropdown(prev => prev === 'status' ? null : 'status')}
+                      onClose={() => setOpenDropdown(null)}
+                    >
+                      {(['in-route', 'not-in-route'] as const).map(status => (
+                        <FilterItem
+                          key={status}
+                          label={status === 'in-route' ? t('flInRoute') : t('phNoRoute')}
+                          count={orders.filter(o => o.status === status).length}
+                          checked={selectedStatuses.includes(status)}
+                          onChange={() => setSelectedStatuses(prev => prev.includes(status) ? prev.filter(i => i !== status) : [...prev, status])}
+                        />
+                      ))}
+                    </DropdownFilter>
+
+                    <DropdownFilter
+                      label={t('filterTime')}
+                      chosen={selectedTimes.length}
+                      right
+                      isOpen={openDropdown === 'time'}
+                      onToggle={() => setOpenDropdown(prev => prev === 'time' ? null : 'time')}
+                      onClose={() => setOpenDropdown(null)}
+                    >
+                      {Array.from(new Set(orders.map(o => o.timeSlot))).map((slot: string, sIdx: number) => (
+                        <FilterItem
+                          key={`filter-time-${slot}-${sIdx}`}
+                          label={slot}
+                          count={orders.filter(o => o.timeSlot === slot).length}
+                          checked={selectedTimes.includes(slot)}
+                          onChange={() => setSelectedTimes(prev => prev.includes(slot) ? prev.filter(i => i !== slot) : [...prev, slot])}
+                        />
+                      ))}
+                    </DropdownFilter>
+
+                    <DropdownFilter
+                      label={t('flTruck')}
+                      chosen={selectedTruckTypes.length}
+                      isOpen={openDropdown === 'truck'}
+                      onToggle={() => setOpenDropdown(prev => prev === 'truck' ? null : 'truck')}
+                      onClose={() => setOpenDropdown(null)}
+                    >
+                      {routingLimits.truckTypes.map((truck: TruckType, tIdx: number) => (
+                        <FilterItem
+                          key={`filter-truck-${truck.id || truck.name}-${tIdx}`}
+                          label={truck.name}
+                          checked={selectedTruckTypes.includes(truck.name)}
+                          onChange={() => setSelectedTruckTypes(prev => prev.includes(truck.name) ? prev.filter(i => i !== truck.name) : [...prev, truck.name])}
+                        />
+                      ))}
+                    </DropdownFilter>
+
+                    <DropdownFilter
+                      label={t('filterWarehouse')}
+                      chosen={selectedWarehouseTypes.length}
+                      right
+                      isOpen={openDropdown === 'warehouseType'}
                       onToggle={() => setOpenDropdown(prev => prev === 'warehouseType' ? null : 'warehouseType')}
                       onClose={() => setOpenDropdown(null)}
                     >
-                      {Array.from(new Set(orders.map(o => o.warehouseType || 'Не указан'))).map((wt: string, wtIdx: number) => {
-                        const count = orders.filter(o => (o.warehouseType || 'Не указан') === wt).length;
-                        return (
-                          <FilterItem 
-                            key={`filter-whtype-${wt}-${wtIdx}`} 
-                            label={`${wt} (${count})`} 
-                            checked={selectedWarehouseTypes.includes(wt)}
-                            onChange={() => setSelectedWarehouseTypes(prev => 
-                              prev.includes(wt) ? prev.filter(i => i !== wt) : [...prev, wt]
-                            )}
-                          />
-                        );
-                      })}
+                      {Array.from(new Set(orders.map(o => o.warehouseType || 'Не указан'))).map((wt: string, wtIdx: number) => (
+                        <FilterItem
+                          key={`filter-whtype-${wt}-${wtIdx}`}
+                          label={wt === 'Не указан' ? t('filterNone') : wt}
+                          count={orders.filter(o => (o.warehouseType || 'Не указан') === wt).length}
+                          checked={selectedWarehouseTypes.includes(wt)}
+                          onChange={() => setSelectedWarehouseTypes(prev => prev.includes(wt) ? prev.filter(i => i !== wt) : [...prev, wt])}
+                        />
+                      ))}
+                    </DropdownFilter>
+
+                    <DropdownFilter
+                      label={t('flDay')}
+                      chosen={selectedDays.length}
+                      isOpen={openDropdown === 'day'}
+                      onToggle={() => setOpenDropdown(prev => prev === 'day' ? null : 'day')}
+                      onClose={() => setOpenDropdown(null)}
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7].map(d => (
+                        <FilterItem
+                          key={`filter-day-${d}`}
+                          label={dayWords.weekday(d)}
+                          checked={selectedDays.includes(d)}
+                          onChange={() => setSelectedDays(prev => prev.includes(d) ? prev.filter(i => i !== d) : [...prev, d])}
+                        />
+                      ))}
                     </DropdownFilter>
                   </div>
-                </div>
-              </Card>
+                </Card>
               )}
 
               {/* Icon-only tab switcher with hover tooltips */}
@@ -4468,14 +4619,14 @@ export default function App() {
 
                   <div className="flex-1 overflow-y-auto scrollbar-thin space-y-2 pr-1">
                     <div className="flex items-center justify-between px-1">
-                      <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Магазины ({filteredStores.length})</h3>
+                      <h3 className="text-[15px] font-semibold">{t('tabStores')} <span className="font-normal text-muted-foreground tabular-nums">{filteredStores.length}</span></h3>
                       <Button 
                         variant="ghost" 
                         size="sm" 
-                        className={cn("h-6 px-2 text-[10px]", showDetails && "text-primary")}
+                        className={cn("h-7 px-2 text-[13px]", showDetails && "text-primary")}
                         onClick={() => setShowDetails(!showDetails)}
                       >
-                        {showDetails ? 'Скрыть инфо' : 'Подробно'}
+                        {showDetails ? t('flLess') : t('btnDetails')}
                       </Button>
                     </div>
                     {filteredStores.map((store: Store, storeIdx: number) => (
@@ -4553,11 +4704,14 @@ export default function App() {
                   onSetRouteListFilter={setRouteListFilter}
                   onSetRouteListSort={setRouteListSort}
                   onOpenSummaryTable={() => setShowRouteSummaryTable(true)}
-                  compact={design === 'caspian'}
-                  routeListExpanded={design === 'caspian' && focusedInsight ? (
+                  measuring={isCalculatingGeometry || isRedrawing}
+                  onMeasure={handleRecalculateAllRoadGeometry}
+                  compact={hasRail(design)}
+                  routeListExpanded={hasRail(design) && focusedInsight ? (
                     <RouteInlineDetail
                       key={focusedInsight.route.id}
                       insight={focusedInsight}
+                      departure={departureMin}
                       isLocked={(routingLimits.lockedRoutes || []).includes(focusedInsight.route.id)}
                       onShowDetails={() => setSelectedRouteDetails(focusedInsight.route)}
                       onOptimize={() => setSelectedRouteForOptimization(focusedInsight.route)}
@@ -4586,11 +4740,11 @@ export default function App() {
                   <RouteHistoryPanel 
                     currentRoutes={routes}
                     currentOrders={orders}
+                    limits={routingLimits}
                     onRestoreState={(restoredRoutes, restoredOrders, message) => {
                       setRoutes(restoredRoutes || []);
                       setOrders(restoredOrders || []);
-                      setSaveNotification(message);
-                      setTimeout(() => setSaveNotification(null), 3500);
+                      say(message);
                     }}
                     onCompareVersions={(entry) => {
                       setCompareEntry(entry);
@@ -4626,16 +4780,14 @@ export default function App() {
                       if (highlight.orderIds && highlight.orderIds.length > 0) {
                         setSelectedOrderIds(prev => Array.from(new Set([...prev, ...(highlight.orderIds || [])])));
                       }
-                      setSaveNotification(`Добавлена улица: "${highlight.name}" (${highlight.orderIds?.length || 0} заказов)`);
-                      setTimeout(() => setSaveNotification(null), 3500);
+                      say(t('msStreetAdded', { name: highlight.name, n: highlight.orderIds?.length || 0 }));
                     }}
                     onRemoveStreetHighlight={handleDeleteStreet}
                     onToggleStreetVisibility={handleToggleStreetVisibility}
                     onUpdateStreet={handleUpdateStreet}
                     onClearAllStreets={() => {
                       setStreetHighlights([]);
-                      setSaveNotification('Все выделенные улицы удалены');
-                      setTimeout(() => setSaveNotification(null), 2500);
+                      say(t('msStreetsCleared'));
                     }}
                     onSelectOrders={handleSelectStreetOrders}
                     onCreateRouteFromOrders={(orderIds) => handleCreateRoute(orderIds)}
@@ -4843,8 +4995,9 @@ export default function App() {
           )}
           <MapView 
             markerTheme={designMarkerTheme(design, isDarkMode)}
-            nightMap={design === 'night' && nightMap}
+            nightMap={(design === 'night' && nightMap) || (sign && isDarkMode)}
             bannerTop={design === 'night' ? (isTopCollapsed ? 16 : 76) : 16}
+            fitPadding={design === 'night' ? { left: isLeftCollapsed ? 60 : leftWidth + 50, top: isTopCollapsed ? 40 : 100, bottom: 130 } : undefined}
             orders={filteredOrders} 
             routes={routes} 
             selectedOrderIds={selectedOrderIds}
@@ -4873,7 +5026,7 @@ export default function App() {
             onClearSelection={() => setSelectedOrderIds([])}
             isRouting={isRouting}
             routingProgress={routingProgress}
-            setIsRouting={setIsRouting}
+            onCancelRouting={cancelRouting}
             hoveredRouteId={hoveredRouteId}
             selectedRouteId={selectedRouteId}
             onHoverRoute={setHoveredRouteId}
@@ -4923,7 +5076,7 @@ export default function App() {
                 className="bg-card/90 backdrop-blur border shadow-lg rounded-full px-4 py-2 flex items-center gap-3"
               >
                 <div className="w-2 h-2 bg-primary rounded-full animate-pulse" />
-                <span className="text-[10px] font-bold uppercase tracking-wider">Финальный расчет дистанций и путей...</span>
+                <span className="text-[13px] font-medium">{t('msRoadsStart')}</span>
               </motion.div>
             </div>
           )}
@@ -4936,22 +5089,11 @@ export default function App() {
                 animate={{ y: 0, opacity: 1 }}
                 className="bg-card/90 backdrop-blur border shadow-lg rounded-full px-6 py-3 flex items-center gap-6"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Выбрано:</span>
-                  <span className="font-bold text-primary">{selectedStats.count}</span>
-                </div>
-                <div className="h-4 w-px bg-border" />
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Вес:</span>
-                  <span className="font-bold">{roundUp(selectedStats.weight)} кг</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-muted-foreground">Объём:</span>
-                  <span className="font-bold">{roundUp(selectedStats.volume)} м³</span>
-                </div>
-                <Button variant="ghost" size="sm" className="h-8 rounded-full text-destructive hover:text-destructive" onClick={() => setSelectedOrderIds([])}>
-                  Очистить
-                </Button>
+                <span className="text-sm font-semibold whitespace-nowrap">{t('bulkSelected', { count: selectedStats.count })}</span>
+                <span className="text-sm tabular-nums whitespace-nowrap">{dayWords.num(selectedStats.volume, 1)} {t('unitM3')}, {dayWords.num(selectedStats.weight)} {t('unitKg')}</span>
+                <button type="button" className="text-[13px] font-medium text-primary hover:underline cursor-pointer whitespace-nowrap" onClick={() => setSelectedOrderIds([])}>
+                  {t('bulkClearSelection')}
+                </button>
               </motion.div>
             </div>
           )}
@@ -4976,19 +5118,19 @@ export default function App() {
             </div>
           </div>
     )}
+        </ModuleBoundary>
   </div>
   </div>
 
   <ModuleGuideModal module={guideModule} onChangeModule={setGuideModule} onClose={() => setGuideModule(null)} />
+  <HelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
+  {sheetsWindow}
+  {quickWindow}
+  {design === 'magistral' && <LookCard onBack={lookBack} className={cn('left-[96px] w-[390px]', currentPage === 'home' ? 'bottom-[292px]' : 'bottom-4')} />}
 
-  {currentPage === 'routing' && (
+  {(currentPage === 'routing' || currentPage === 'home') && (
     <>
       {/* Router Modal (Parameters, Trucks & Algorithms) */}
-            {/* Help Modal */}
-      <HelpModal 
-        isOpen={isHelpOpen} 
-        onClose={() => setIsHelpOpen(false)} 
-      />
       <RouterModal
         isOpen={isRouterModalOpen}
         onClose={() => setIsRouterModalOpen(false)}
@@ -5038,12 +5180,13 @@ export default function App() {
               const sortedOrders = newOrderIds
                 .map(id => orders.find(o => o.id === id))
                 .filter((o): o is Order => Boolean(o));
+              const { id, name } = selectedRouteForOptimization;
               getRouteNavDetails([WAREHOUSE_LOCATION, ...sortedOrders, WAREHOUSE_LOCATION]).then(nav => {
-                setRoutes(prev => prev.map(r => 
-                  r.id === selectedRouteForOptimization.id 
-                    ? applyNavDetailsToRoute({ ...r, orderIds: newOrderIds, distance: newDistance }, sortedOrders, nav)
-                    : r
-                ));
+                applyStep({
+                  title: t('hsStopsOrder'), type: 'route_optimized', about: name,
+                  routes: autosaveStateRef.current.routes.map(r => (r.id === id ? applyNavDetailsToRoute({ ...r, orderIds: newOrderIds, distance: newDistance }, sortedOrders, nav) : r)),
+                  message: t('msStopsReordered')
+                });
                 setSelectedRouteForOptimization(null);
               });
             }}
@@ -5051,20 +5194,7 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {/* Save Notification */}
-      <AnimatePresence>
-        {saveNotification && (
-          <motion.div 
-            initial={{ opacity: 0, y: 50 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 50 }}
-            className={cn("fixed left-1/2 -translate-x-1/2 z-[100] bg-primary text-primary-foreground px-4 py-2 rounded-full shadow-lg text-xs font-bold flex items-center gap-2", design === 'night' ? "bottom-[190px]" : "bottom-24")}
-          >
-            <Check size={14} />
-            {saveNotification}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {toastView(currentPage === 'home' ? 'bottom-[290px]' : design === 'night' ? 'bottom-[190px]' : 'bottom-24')}
       <FullAnalyticsModal 
         isOpen={showFullAnalytics}
         onClose={() => setShowFullAnalytics(false)}
@@ -5077,6 +5207,8 @@ export default function App() {
       <VersionCompareModal 
         isOpen={isCompareModalOpen}
         entry={compareEntry}
+        limits={routingLimits}
+        routes={routes}
         onClose={() => {
           setIsCompareModalOpen(false);
           setCompareEntry(null);
@@ -5086,24 +5218,11 @@ export default function App() {
           setOrders(o);
           setIsCompareModalOpen(false);
           setCompareEntry(null);
-          setSaveNotification(msg);
-          setTimeout(() => setSaveNotification(null), 3500);
+          say(msg);
         }}
       />
 
-      {/* Optimization Diff Modal */}
-      <OptimizationDiffModal 
-        isOpen={!!optimizationDiffEntry}
-        entry={optimizationDiffEntry}
-        onClose={() => setOptimizationDiffEntry(null)}
-        onRollback={(r, o) => {
-          setRoutes(r);
-          setOrders(o);
-          setOptimizationDiffEntry(null);
-          setSaveNotification('Оптимизация отменена, исходные маршруты восстановлены');
-          setTimeout(() => setSaveNotification(null), 3500);
-        }}
-      />
+      {resultWindow}
 
       {/* Route Validation Modal */}
       <RouteValidationModal

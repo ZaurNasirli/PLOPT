@@ -411,7 +411,7 @@ export async function searchStreetByName(
     const finalCoords = realRoad || waypoints;
 
     return {
-      name: `Улица: ${rawQuery}`,
+      name: rawQuery,
       coordinates: finalCoords,
       orders: matchingOrders,
       source: 'name'
@@ -484,7 +484,7 @@ export async function getStreetByClick(
           const finalName =
             detectedRoadName ||
             relevantWays.find((e: any) => e.tags?.name)?.tags?.name ||
-            'Улица на карте';
+            '';
 
           const nearOrders = findOrdersAlongStreet(stitched.main, orders, 250, stitched.all);
           return {
@@ -528,7 +528,7 @@ export async function getStreetByClick(
   if (realRoadCoords && realRoadCoords.length >= 2) {
     const nearOrders = findOrdersAlongStreet(realRoadCoords, orders, 250);
     return {
-      name: detectedRoadName || `Улица в районе (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+      name: detectedRoadName || '',
       coordinates: realRoadCoords,
       orders: nearOrders,
       source: 'click'
@@ -544,7 +544,7 @@ export async function getStreetByClick(
   const nearOrders = findOrdersAlongStreet(fallbackCoords, orders, 250);
 
   return {
-    name: detectedRoadName || `Улица (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+    name: detectedRoadName || '',
     coordinates: fallbackCoords,
     orders: nearOrders,
     source: 'click'
@@ -558,10 +558,9 @@ export function createStreetFromBrush(
   brushPoints: [number, number][],
   brushRadiusMeters: number,
   orders: Order[],
-  customName?: string
+  strokeName: string
 ): StreetHighlight {
   const capturedOrders = findOrdersInBrush(brushPoints, brushRadiusMeters, orders);
-  const strokeName = customName || `Выделение кистью (${capturedOrders.length} зак.)`;
   const colors = ['#06b6d4', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#3b82f6'];
   const randomColor = colors[Math.floor(Math.random() * colors.length)];
 

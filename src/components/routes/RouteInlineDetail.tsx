@@ -1,12 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, Eye, EyeOff, Info, Lock, Trash2, Unlock, Wand2 } from 'lucide-react';
 import { RouteInsight } from '../../services/routeInsights';
-import { useTranslation } from '../../i18n/I18nContext';
+import { clock, stopTimes } from '../../services/stopTimes';
+import { useDayText } from '../../day/parts';
 import { cn } from '../../lib/utils';
 import { inkOn } from './RouteViewParts';
 
 interface RouteInlineDetailProps {
   insight: RouteInsight;
+  /** common departure in minutes; a truck may have its own */
+  departure: number;
   isLocked: boolean;
   onShowDetails: () => void;
   onOptimize: () => void;
@@ -18,13 +21,11 @@ interface RouteInlineDetailProps {
 /** How many stops are shown before «ещё N точек» */
 const FIRST_STOPS = 8;
 
-const n1 = (v: number) => String(Math.round(v * 10) / 10);
-
-/** «Каспий»: the chosen route opens right inside the list: stops in visit order, then the actions. */
+/** The chosen route opens right inside the list: stops in visit order with the time of arrival, then the actions. */
 export const RouteInlineDetail: React.FC<RouteInlineDetailProps> = ({
-  insight, isLocked, onShowDetails, onOptimize, onToggleVisibility, onToggleLock, onDelete
+  insight, departure, isLocked, onShowDetails, onOptimize, onToggleVisibility, onToggleLock, onDelete
 }) => {
-  const { t } = useTranslation();
+  const { t, num, locale } = useDayText();
   const [allStops, setAllStops] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -34,24 +35,23 @@ export const RouteInlineDetail: React.FC<RouteInlineDetailProps> = ({
   const shown = allStops ? insight.stops : insight.stops.slice(0, FIRST_STOPS);
   const hidden = insight.stops.length - shown.length;
   const ink = inkOn(route.color);
+  const times = stopTimes(insight, departure);
 
   const act = 'h-8 px-2 inline-flex items-center gap-1.5 rounded-lg border bg-card text-[12px] font-semibold hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors';
 
   return (
     <div ref={rootRef} className="pl-[46px] pr-3 pb-3 pt-0.5 bg-accent/45 scroll-mb-2" onClick={e => e.stopPropagation()}>
-      {(insight.truckName || !insight.isRealRoad) && (
-        <div className="text-[12px] text-muted-foreground mb-1">
-          {[insight.truckName, insight.isRealRoad ? null : t('rvKmStraightShort')].filter(Boolean).join(' · ')}
-        </div>
-      )}
+      <div className="text-[12px] text-muted-foreground mb-1">
+        {[insight.truckName, `${t('tlDeparture').toLocaleLowerCase(locale)} ${clock(times.depart)}`, insight.isRealRoad ? null : t('rvKmStraightShort')].filter(Boolean).join(', ')}
+      </div>
 
       <ol className="space-y-px text-[12.5px]" aria-label={t('rvStopsLong')}>
         {shown.map((s, k) => (
-          <li key={`ins-${route.id}-${k}`} className="grid grid-cols-[22px_minmax(0,1fr)_auto_auto] items-center gap-2 py-1">
+          <li key={`ins-${route.id}-${k}`} className="grid grid-cols-[22px_minmax(0,1fr)_auto_42px] items-center gap-2 py-1" title={`${s.name}, +${num(s.legKm, 1)} ${t('unitKm')}`}>
             <span className="w-[18px] h-[18px] rounded-full grid place-items-center text-[10px] font-bold" style={{ backgroundColor: route.color, color: ink }}>{k + 1}</span>
-            <span className="truncate" title={s.name}>{s.name}</span>
-            <span className="tabular-nums text-muted-foreground">{n1(s.volume)} {t('unitM3')}</span>
-            <span className="tabular-nums text-muted-foreground w-[62px] text-right">+{s.legKm} {t('unitKm')}</span>
+            <span className="truncate">{s.name}</span>
+            <span className="tabular-nums text-muted-foreground">{num(s.volume, 1)} {t('unitM3')}</span>
+            <span className="tabular-nums font-semibold text-right">{clock(times.arrivals[k])}</span>
           </li>
         ))}
       </ol>
@@ -65,7 +65,7 @@ export const RouteInlineDetail: React.FC<RouteInlineDetailProps> = ({
             <ChevronUp size={13} /> {t('rvFewerStops')}
           </button>
         ) : <span />}
-        <span className="tabular-nums">{t('rvDepotEnd')} +{insight.returnKm} {t('unitKm')}</span>
+        <span className="tabular-nums" title={`+${num(insight.returnKm, 1)} ${t('unitKm')}`}>{t('rvDepotEnd')} <b className="font-semibold text-foreground">{clock(times.back)}</b></span>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 mt-2.5">

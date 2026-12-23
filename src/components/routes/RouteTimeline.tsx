@@ -4,40 +4,9 @@ import { RouteInsight } from '../../services/routeInsights';
 import { useTranslation } from '../../i18n/I18nContext';
 import { cn } from '../../lib/utils';
 import { RouteBadge, StatusPill, inkOn, routeBadge } from './RouteViewParts';
+import { clock, stopTimes } from '../../services/stopTimes';
 
-/** "07:00" → 420 */
-export function parseClock(v: string, fallback: number): number {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(v || '');
-  if (!m) return fallback;
-  const h = Number(m[1]); const min = Number(m[2]);
-  return h < 24 && min < 60 ? h * 60 + min : fallback;
-}
-
-/** 420 → "07:00" (wraps past midnight) */
-export function clock(min: number): string {
-  const m = ((Math.round(min) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-}
-
-/**
- * Estimated arrival at each stop and the return to the depot.
- * The route's own driving and unloading time (from the router settings) is spread over its legs:
- * driving in proportion to the leg length, unloading evenly between the stops.
- */
-export function stopTimes(insight: RouteInsight, departure: number): { arrivals: number[]; back: number } {
-  // spread over the legs themselves, so the last stop plus the way back always ends at the return time
-  const legTotal = insight.stops.reduce((sum, s) => sum + s.legKm, 0) + insight.returnKm;
-  const perKm = legTotal > 0 ? insight.drivingMin / legTotal : 0;
-  const unload = insight.stops.length ? insight.serviceMin / insight.stops.length : 0;
-  let t = departure;
-  const arrivals = insight.stops.map(s => {
-    t += s.legKm * perKm;
-    const at = t;
-    t += unload;
-    return at;
-  });
-  return { arrivals, back: departure + insight.totalMin };
-}
+export { clock, parseClock, stopTimes } from '../../services/stopTimes';
 
 interface RouteTimelineProps {
   items: RouteInsight[];
@@ -59,7 +28,7 @@ export const RouteTimeline: React.FC<RouteTimelineProps> = ({
 }) => {
   const { t } = useTranslation();
   const timed = items.map(i => ({ i, ...stopTimes(i, departure) }));
-  const from = Math.floor(departure / 60) * 60;
+  const from = Math.floor(timed.reduce((m, x) => Math.min(m, x.depart), timed.length ? Infinity : departure) / 60) * 60;
   const lastBack = timed.reduce((m, x) => Math.max(m, x.back), departure + 60);
   const to = Math.max(from + 120, Math.ceil(lastBack / 60) * 60);
   const span = to - from;
@@ -88,11 +57,11 @@ export const RouteTimeline: React.FC<RouteTimelineProps> = ({
         </div>
       ) : (
         <ul className="px-3 py-2 space-y-1" role="listbox" aria-label={t('rvRoutes')}>
-          {timed.map(({ i, arrivals, back }, idx) => {
+          {timed.map(({ i, depart, arrivals, back }, idx) => {
             const selected = i.route.id === selectedRouteId;
             const color = i.route.color;
-            const firstAt = arrivals[0] ?? departure;
-            const lastAt = arrivals[arrivals.length - 1] ?? departure;
+            const firstAt = arrivals[0] ?? depart;
+            const lastAt = arrivals[arrivals.length - 1] ?? depart;
             return (
               <li
                 key={i.route.id}
@@ -129,10 +98,10 @@ export const RouteTimeline: React.FC<RouteTimelineProps> = ({
 
                 <span className="relative h-7" aria-hidden="true">
                   {/* out from the depot and back: dotted; the delivery part: solid */}
-                  <span className="absolute top-1/2 -translate-y-1/2 border-t-2 border-dotted" style={{ left: x(departure), width: `calc(${x(firstAt)} - ${x(departure)})`, borderColor: color }} />
+                  <span className="absolute top-1/2 -translate-y-1/2 border-t-2 border-dotted" style={{ left: x(depart), width: `calc(${x(firstAt)} - ${x(depart)})`, borderColor: color }} />
                   <span className="absolute top-1/2 -translate-y-1/2 h-[3px] rounded-full" style={{ left: x(firstAt), width: `calc(${x(lastAt)} - ${x(firstAt)})`, backgroundColor: color }} />
                   <span className="absolute top-1/2 -translate-y-1/2 border-t-2 border-dotted" style={{ left: x(lastAt), width: `calc(${x(back)} - ${x(lastAt)})`, borderColor: color }} />
-                  <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 bg-foreground rounded-[2px]" style={{ left: x(departure) }} />
+                  <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 bg-foreground rounded-[2px]" style={{ left: x(depart) }} />
                   <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 bg-foreground rounded-[2px]" style={{ left: x(back) }} />
                   {arrivals.map((at, k) => selected ? (
                     <span key={k} className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[17px] h-[17px] rounded-full grid place-items-center text-[9px] font-bold ring-2 ring-card"

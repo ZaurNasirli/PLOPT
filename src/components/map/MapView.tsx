@@ -6,9 +6,15 @@ import 'leaflet-lasso';
 import { Eye, EyeOff, Navigation, MapPin, Paintbrush, MousePointerClick, Check, X, RotateCcw, AlertCircle, Plus, Sparkles } from 'lucide-react';
 import { Order, Route, Store, Zone, StreetHighlight, StoreMarkerLabelMode, RoadBarrier } from '../../types';
 import { BarrierLayers, BarrierClickHandler, FlyToPoint } from './BarrierLayers';
-import { Button, Card } from '../common/UIComponents';
+import { Button } from '../common/UIComponents';
+import { RoutingProgress } from './RoutingProgress';
+import { useDayText } from '../../day/parts';
 import { cn } from '../../lib/utils';
 import { WAREHOUSE_LOCATION } from '../../mockData';
+import { hasRail, useDesign } from '../../design/design';
+
+/** room taken by panels that float over the map, px */
+export interface FitPadding { left?: number; top?: number; bottom?: number; /** room under one chosen route, when it differs from the room under the plan */ routeBottom?: number }
 
 // Helper for rounding up numbers
 const roundUp = (val: number): number => Math.ceil(val);
@@ -145,6 +151,7 @@ interface ZonePolygonProps {
 }
 
 function ZonePolygon({ zone, onUpdate, allZones }: ZonePolygonProps) {
+  const { t, count } = useDayText();
   const [isEditing, setIsEditing] = useState(false);
 
   const handleVertexDrag = (idx: number, newPos: [number, number]) => {
@@ -186,14 +193,14 @@ function ZonePolygon({ zone, onUpdate, allZones }: ZonePolygonProps) {
         <Popup>
           <div className="p-2">
             <h4 className="font-bold text-sm">{zone.name}</h4>
-            <p className="text-xs text-muted-foreground">{zone.orderIds.length} заказов</p>
+            <p className="text-xs text-muted-foreground">{count('dayOrders', zone.orderIds.length)}</p>
             <Button 
               variant="outline" 
               size="sm" 
               className="mt-2 w-full text-xs"
               onClick={() => setIsEditing(!isEditing)}
             >
-              {isEditing ? 'Завершить редактирование' : 'Редактировать вершины'}
+              {isEditing ? t('mpZoneDone') : t('mpZoneEdit')}
             </Button>
           </div>
         </Popup>
@@ -291,7 +298,9 @@ function MapEventsHandler({
   routes,
   orders,
   onClearRouteSelection,
-  onHoverRoute
+  onHoverRoute,
+  fitPadding,
+  onZoom
 }: { 
   onCreateRoute: () => void; 
   focusedStore: Store | null; 
@@ -302,14 +311,43 @@ function MapEventsHandler({
   onClearRouteSelection?: () => void;
   onHoverRoute?: (id: string | null) => void;
   storeMarkersRef?: React.MutableRefObject<Map<string, L.Marker>>;
+  fitPadding?: FitPadding;
+  onZoom?: (zoom: number) => void;
 }) {
   const map = useMap();
+  const design = useDesign();
+  // in the designs with a rail the route opens in the list, not over the map (a phone has its bottom sheet)
+  const panelOverMap = !hasRail(design) || map.getSize().x < 700;
+
+  // the map of a closed phone tab has no size yet: its view is set when the tab opens
+  const waiting = useRef<(() => void) | null>(null);
+  const whenShown = (run: () => void) => { if (map.getSize().x > 0) run(); else waiting.current = run; };
 
   useEffect(() => {
     if (focusedStore) {
-      map.setView([focusedStore.lat, focusedStore.lng], 16, { animate: true });
+      whenShown(() => map.setView([focusedStore.lat, focusedStore.lng], 16, { animate: true }));
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusedStore, focusedStore?.focusTrigger, map]);
+
+  // The whole plan comes into view when the map opens and when a new plan or a new file arrives.
+  // Small manual changes and filters do not move the map.
+  const seen = useRef<{ orders: Set<string>; routes: Set<string> } | null>(null);
+  useEffect(() => {
+    const first = !seen.current;
+    const known = seen.current ?? (seen.current = { orders: new Set(), routes: new Set() });
+    const newOrders = (orders ?? []).filter(o => !known.orders.has(o.id));
+    const newRoutes = (routes ?? []).filter(r => !known.routes.has(r.id));
+    newOrders.forEach(o => known.orders.add(o.id));
+    newRoutes.forEach(r => known.routes.add(r.id));
+    if (!first && newOrders.length < 5 && newRoutes.length < 2) return;
+    if (first && (focusedStore || selectedRouteId)) return;
+    const points = (orders ?? []).filter(o => Number.isFinite(o.lat) && Number.isFinite(o.lng) && !(o.lat === 0 && o.lng === 0)).map(o => [o.lat, o.lng] as [number, number]);
+    if (points.length < 2) return;
+    points.push([WAREHOUSE_LOCATION.lat, WAREHOUSE_LOCATION.lng]);
+    whenShown(() => map.fitBounds(L.latLngBounds(points), { paddingTopLeft: [fitPadding?.left ?? 40, fitPadding?.top ?? 40], paddingBottomRight: [40, fitPadding?.bottom ?? 40], maxZoom: 14, animate: !first }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, routes, map]);
 
   useEffect(() => {
     if (!selectedRouteId || !routes || !orders) return;
@@ -328,18 +366,20 @@ function MapEventsHandler({
       selectedRoute.geometry.forEach(p => points.push(p));
     }
 
-    try {
-      const bounds = L.latLngBounds(points);
-      // the route panel covers roughly the lower half of the map: keep the route above it
-      const bottomPad = Math.round(map.getSize().y * 0.5) + 24;
-      map.fitBounds(bounds, { paddingTopLeft: [50, 50], paddingBottomRight: [50, bottomPad], maxZoom: 15, animate: true });
-    } catch (e) {
-      console.error('Error auto-centering map on route:', e);
-    }
+    whenShown(() => {
+      // where the route panel covers the lower half of the map, keep the route above it
+      const bottom = fitPadding?.routeBottom ?? (panelOverMap ? Math.round(map.getSize().y * 0.5) + 24 : 50);
+      map.fitBounds(L.latLngBounds(points), { paddingTopLeft: [fitPadding?.left ?? 50, fitPadding?.top ?? 50], paddingBottomRight: [50, bottom], maxZoom: 15, animate: true });
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedRouteId, map]);
 
   useMapEvents({
+    zoomend: () => onZoom?.(map.getZoom()),
+    resize: () => {
+      const run = waiting.current;
+      if (run && map.getSize().x > 0) { waiting.current = null; run(); }
+    },
     click: () => {
       onClearRouteSelection?.();
       onHoverRoute?.(null);
@@ -361,7 +401,10 @@ export interface MapViewProps {
   markerTheme?: { depotFill: string; depotStroke: string; unassignedBg: string; unassignedBorder: string; unassignedText: string };
   /** distance of the mode banners from the top of the map, px */
   bannerTop?: number;
-  /** «Ночная смена»: OSM tiles tinted navy in dark mode (routes and markers keep their colours) */
+  fitPadding?: FitPadding;
+  /** small screen: from afar the stores are dots in the colour of their route, the labels come on zooming in */
+  dotsWhenFar?: boolean;
+  /** Night shift: OSM tiles tinted navy in dark mode (routes and markers keep their colours) */
   nightMap?: boolean;
   orders: Order[];
   routes: Route[];
@@ -373,7 +416,7 @@ export interface MapViewProps {
   onClearSelection: () => void;
   isRouting: boolean;
   routingProgress: { percent: number; message: string; logs: string[] };
-  setIsRouting: (val: boolean) => void;
+  onCancelRouting: () => void;
   hoveredRouteId: string | null;
   selectedRouteId: string | null;
   zones: Zone[];
@@ -421,6 +464,8 @@ export interface MapViewProps {
 export function MapView({ 
   markerTheme,
   bannerTop = 16,
+  fitPadding,
+  dotsWhenFar = false,
   nightMap = false,
   orders, 
   routes, 
@@ -432,7 +477,7 @@ export function MapView({
   onClearSelection, 
   isRouting, 
   routingProgress, 
-  setIsRouting, 
+  onCancelRouting,
   hoveredRouteId, 
   selectedRouteId, 
   zones, 
@@ -474,6 +519,7 @@ export function MapView({
   isPlacingBarrier = false,
   focusPoint = null
 }: MapViewProps) {
+  const { t, num, count } = useDayText();
   const [contextMenu, setContextMenu] = useState<{ 
     x: number; 
     y: number; 
@@ -489,11 +535,24 @@ export function MapView({
     routeColor?: string;
   } | null>(null);
   const mapContainerRef = useRef<HTMLDivElement>(null);
+  const [far, setFar] = useState(false);
   const storeMarkersRef = useRef<Map<string, L.Marker>>(new Map());
 
   const handleMapClick = () => {
     setContextMenu(null);
   };
+
+  // the card of a store closes with Escape and with a press anywhere outside it
+  const cardRef = useRef<HTMLDivElement>(null);
+  const cardOpen = Boolean(contextMenu);
+  useEffect(() => {
+    if (!cardOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setContextMenu(null); } };
+    const onPress = (e: PointerEvent) => { if (!cardRef.current?.contains(e.target as Node)) setContextMenu(null); };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('pointerdown', onPress, true);
+    return () => { window.removeEventListener('keydown', onKey, true); window.removeEventListener('pointerdown', onPress, true); };
+  }, [cardOpen]);
 
   return (
     <div 
@@ -535,6 +594,8 @@ export function MapView({
           onClearRouteSelection={onClearRouteSelection}
           onHoverRoute={onHoverRoute}
           storeMarkersRef={storeMarkersRef}
+          fitPadding={fitPadding}
+          onZoom={dotsWhenFar ? z => setFar(z < 12) : undefined}
         />
 
         {/* Zones */}
@@ -618,22 +679,14 @@ export function MapView({
                             <span className="w-3 h-3 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: street.color }} />
                             <span className="truncate">{street.name}</span>
                           </div>
-                          <div className="flex items-center gap-1 text-[10px] text-muted-foreground">
-                            <span>Способ:</span>
-                            <span className="font-semibold text-foreground">
-                              {street.source === 'name' ? '🔤 По названию' : street.source === 'click' ? '👆 Клик на карте' : '🖌️ Ручная кисть'}
-                            </span>
-                          </div>
-                          <div className="text-[10.5px]">
-                            Прилегающих заказов: <span className="font-bold text-primary">{street.orderIds?.length || 0}</span>
-                          </div>
+                          <div className="text-[12.5px]">{t('mpNearOrders', { n: street.orderIds?.length || 0 })}</div>
                           {street.orderIds && street.orderIds.length > 0 && onSelectStreetOrders && (
                             <Button
                               size="sm"
-                              className="w-full h-7 text-[10px] mt-1 gap-1"
+                              className="w-full h-8 text-[12.5px] mt-1 gap-1"
                               onClick={() => onSelectStreetOrders(street.orderIds || [])}
                             >
-                              <Check size={12} /> Выбрать заказы улицы
+                              <Check size={14} /> {t('mpPickOrders')}
                             </Button>
                           )}
                         </div>
@@ -680,7 +733,7 @@ export function MapView({
             ? { fillColor: markerTheme.depotFill, color: markerTheme.depotStroke, weight: 3, fillOpacity: 1 }
             : { fillColor: 'red', color: 'white', weight: 2, fillOpacity: 1 }}
         >
-          <Popup>Склад (Баку)</Popup>
+          <Popup>{t('dayDepot')}</Popup>
         </CircleMarker>
 
         {/* Stores (Aggregated) */}
@@ -735,7 +788,7 @@ export function MapView({
             ? storeMarkerLabelMode 
             : (storeMarkerLabelMode ? [storeMarkerLabelMode] : ['volume']);
 
-          // Sequence requirement: код  название - обьем/вес/товар
+          // Sequence requirement: code  name - volume/weight/items
           // 1. Identity part: code, name separated by two spaces "  "
           const identityParts: string[] = [];
           if (selectedModes.includes('code')) {
@@ -751,14 +804,14 @@ export function MapView({
           const metricParts: string[] = [];
           const isSingleMetricOnly = selectedModes.length === 1 && !identityStr;
           if (selectedModes.includes('volume')) {
-            metricParts.push(isSingleMetricOnly ? `${roundUp(totalVolume)} м³` : `${roundUp(totalVolume)}`);
+            metricParts.push(isSingleMetricOnly ? `${roundUp(totalVolume)} ${t('unitM3')}` : `${roundUp(totalVolume)}`);
           }
           if (selectedModes.includes('weight')) {
-            metricParts.push(isSingleMetricOnly ? `${roundUp(totalWeight)} кг` : `${roundUp(totalWeight)}`);
+            metricParts.push(isSingleMetricOnly ? `${roundUp(totalWeight)} ${t('unitKg')}` : `${roundUp(totalWeight)}`);
           }
           if (selectedModes.includes('items')) {
             const count = totalSatir > 0 ? totalSatir : storeOrders.length;
-            metricParts.push(isSingleMetricOnly ? `${count} тов.` : `${count}`);
+            metricParts.push(isSingleMetricOnly ? `${count} ${t('satirUnit')}` : `${count}`);
           }
           const metricsStr = metricParts.join('/');
 
@@ -771,7 +824,7 @@ export function MapView({
           } else if (metricsStr) {
             markerLabel = metricsStr;
           } else {
-            markerLabel = `${roundUp(totalVolume)} м³`;
+            markerLabel = `${roundUp(totalVolume)} ${t('unitM3')}`;
           }
 
           const isBrushedStore = currentBrushOrderIds && currentBrushOrderIds.length > 0 && currentBrushOrderIds.some(id => storeOrders.some(o => o.id === id));
@@ -801,7 +854,14 @@ export function MapView({
           const markerOpacity = isDimmed ? 0.22 : 1;
           const filterStyle = isDimmed ? 'filter: grayscale(0.6);' : '';
 
-          const icon = L.divIcon({
+          const isDot = dotsWhenFar && far && !isHighlighted && !allSelected && !someSelected && !isBrushedStore;
+          const icon = isDot ? L.divIcon({
+            className: 'custom-div-icon',
+            html: `<div style="position:absolute;transform:translate(-50%,-50%);width:14px;height:14px;border-radius:9999px;background:${color};border:${markerBorder};box-shadow:0 1px 3px rgba(0,0,0,.35);opacity:${markerOpacity};${filterStyle}"></div>`,
+            iconSize: [0, 0],
+            iconAnchor: [0, 0],
+            popupAnchor: [0, -10],
+          }) : L.divIcon({
             className: 'custom-div-icon',
             html: `<div style="
               position: absolute;
@@ -833,8 +893,8 @@ export function MapView({
               ${extraStyle}
             ">
               ${stopSequenceNumber !== null ? `<span style="background: rgba(0,0,0,0.32); border-radius: 6px; padding: 1px 3.5px; font-size: 8.5px; line-height: 1; flex-shrink: 0;">№${stopSequenceNumber}</span>` : ''}
-              ${storeOrders.some(o => o.stopType === 'pickup') ? `<span title="Забор товара для перевозки в другой магазин" style="background: #6d28d9; border-radius: 6px; padding: 1px 3.5px; font-size: 9px; line-height: 1; flex-shrink: 0;">↑${roundUp(storeOrders.reduce((s, o) => s + (o.stopType === 'pickup' ? (o.transferVolume || 0) : 0), 0))}</span>` : ''}
-              ${storeOrders.some(o => o.stopType === 'drop') ? `<span title="Перевозка из другого магазина" style="background: #0369a1; border-radius: 6px; padding: 1px 3.5px; font-size: 9px; line-height: 1; flex-shrink: 0;">↓</span>` : ''}
+              ${storeOrders.some(o => o.stopType === 'pickup') ? `<span title="${t('mpPickup')}" style="background: #6d28d9; border-radius: 6px; padding: 1px 3.5px; font-size: 9px; line-height: 1; flex-shrink: 0;">↑${roundUp(storeOrders.reduce((s, o) => s + (o.stopType === 'pickup' ? (o.transferVolume || 0) : 0), 0))}</span>` : ''}
+              ${storeOrders.some(o => o.stopType === 'drop') ? `<span title="${t('mpDrop')}" style="background: #0369a1; border-radius: 6px; padding: 1px 3.5px; font-size: 9px; line-height: 1; flex-shrink: 0;">↓</span>` : ''}
               <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${markerLabel}</span>
             </div>`,
             iconSize: [0, 0],
@@ -844,7 +904,7 @@ export function MapView({
 
           return (
             <Marker 
-              key={`store-marker-${storeName || 'store'}-${storeIdx}-${selectedModes.join('_')}-${isHighlighted ? 'hl' : 'norm'}-${isDimmed ? 'dim' : 'nodim'}-${color}`}
+              key={`store-marker-${storeName || 'store'}-${storeIdx}-${selectedModes.join('_')}-${isHighlighted ? 'hl' : 'norm'}-${isDimmed ? 'dim' : 'nodim'}-${color}${isDot ? '-dot' : ''}`}
               ref={(markerRef) => {
                 if (markerRef) {
                   storeMarkersRef.current.set(storeName, markerRef);
@@ -933,7 +993,7 @@ export function MapView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             style={{ top: bannerTop }}
-            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-red-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium max-w-[calc(100%-24px)]"
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-red-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-[13px] font-medium max-w-[calc(100%-24px)]"
           >
             <span className="relative flex h-2.5 w-2.5 shrink-0">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
@@ -941,19 +1001,19 @@ export function MapView({
             </span>
             <span className="font-semibold text-foreground">
               {isPlacingBarrier
-                ? 'Привязываем барьер к дороге...'
+                ? t('mpBarrierFinding')
                 : barrierPlacementMode === 'point'
-                  ? 'Кликните по улице — этот участок дороги будет закрыт'
-                  : `Кликните в центр закрываемой зоны (радиус ${barrierZoneRadius} м)`}
+                  ? t('mpBarrierPoint')
+                  : t('mpBarrierZone', { n: barrierZoneRadius ?? 0 })}
             </span>
             {isPlacingBarrier && <div className="animate-spin w-3.5 h-3.5 border-2 border-red-500 border-t-transparent rounded-full shrink-0" />}
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-2 text-[11px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground shrink-0"
+              className="h-7 px-2.5 text-[13px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground shrink-0"
               onClick={() => onSetBarrierPlacementMode?.(null)}
             >
-              <Check size={13} className="mr-1" /> Готово
+              <Check size={14} className="mr-1" /> {t('mpDone')}
             </Button>
           </motion.div>
         )}
@@ -965,7 +1025,7 @@ export function MapView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             style={{ top: bannerTop }}
-            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-sky-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-xs font-medium"
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-sky-500/40 shadow-xl rounded-full px-4 py-2 flex items-center gap-3 text-[13px] font-medium"
           >
             <div className="flex items-center gap-2">
               <span className="relative flex h-2.5 w-2.5">
@@ -973,7 +1033,7 @@ export function MapView({
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-500"></span>
               </span>
               <span className="font-semibold text-foreground">
-                {isClickingStreetLoading ? 'Определяем улицу по координатам...' : 'Режим клика: нажмите на любую улицу на карте'}
+                {isClickingStreetLoading ? t('mpStreetFinding') : t('mpStreetClick')}
               </span>
             </div>
             {isClickingStreetLoading && (
@@ -982,10 +1042,10 @@ export function MapView({
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-2 text-[11px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground"
+              className="h-7 px-2.5 text-[13px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground"
               onClick={() => onSetActiveStreetMode?.(null)}
             >
-              <X size={13} className="mr-1" /> Завершить
+              <X size={14} className="mr-1" /> {t('mpZoneDone')}
             </Button>
           </motion.div>
         )}
@@ -997,14 +1057,12 @@ export function MapView({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             style={{ top: bannerTop }}
-            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-cyan-500/40 shadow-xl rounded-2xl px-4 py-2 flex flex-wrap items-center gap-3 text-xs font-medium"
+            className="absolute left-1/2 -translate-x-1/2 z-[1000] bg-card/95 backdrop-blur-md border border-cyan-500/40 shadow-xl rounded-2xl px-4 py-2 flex flex-wrap items-center gap-3 text-[13px] font-medium"
           >
             <div className="flex items-center gap-2">
               <Paintbrush size={14} className="text-cyan-500" />
-              <span>Зажмите ЛКМ и ведите по карте</span>
-              <span className="text-[11px] text-muted-foreground font-normal">
-                (Радиус: <strong className="text-foreground">{brushRadiusMeters}м</strong> | Захвачено: <strong className="text-cyan-600 dark:text-cyan-400">{currentBrushOrderIds?.length || 0}</strong> зак.)
-              </span>
+              <span className="font-semibold">{t('mpBrush')}</span>
+              <span className="text-muted-foreground font-normal">{t('mpBrushInfo', { r: brushRadiusMeters, n: currentBrushOrderIds?.length || 0 })}</span>
             </div>
 
             <div className="flex items-center gap-1.5 ml-auto">
@@ -1012,29 +1070,28 @@ export function MapView({
                 <>
                   <Button
                     size="sm"
-                    className="h-6 px-2.5 text-[11px] bg-cyan-600 hover:bg-cyan-700 text-white rounded-full gap-1 shadow-sm"
+                    className="h-7 px-3 text-[13px] bg-cyan-600 hover:bg-cyan-700 text-white rounded-full gap-1 shadow-sm"
                     onClick={onSaveCurrentBrushAsStreet}
                   >
-                    <Check size={12} /> Сохранить в список
+                    <Check size={14} /> {t('mpBrushSave')}
                   </Button>
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="h-6 px-2 text-[11px] rounded-full hover:bg-accent text-muted-foreground"
+                    className="h-7 px-2.5 text-[13px] rounded-full hover:bg-accent text-muted-foreground"
                     onClick={onClearCurrentBrush}
-                    title="Сбросить нарисованный мазок"
                   >
-                    <RotateCcw size={12} className="mr-1" /> Сброс
+                    <RotateCcw size={14} className="mr-1" /> {t('mpBrushReset')}
                   </Button>
                 </>
               )}
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-[11px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground"
+                className="h-7 px-2.5 text-[13px] rounded-full hover:bg-accent text-muted-foreground hover:text-foreground"
                 onClick={() => onSetActiveStreetMode?.(null)}
               >
-                <X size={13} className="mr-1" /> Выйти
+                <X size={14} className="mr-1" /> {t('mpZoneDone')}
               </Button>
             </div>
           </motion.div>
@@ -1053,107 +1110,51 @@ export function MapView({
               left: Math.max(12, Math.min(contextMenu.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 330)), 
               top: Math.max(12, Math.min(contextMenu.y, (typeof window !== 'undefined' ? window.innerHeight : 800) - 420)) 
             }}
+            ref={cardRef}
+            role="dialog"
+            aria-label={contextMenu.storeName}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
-            onMouseLeave={() => setContextMenu(null)}
           >
-            {/* Store Title, Code & Close Button */}
-            <div className="flex items-start justify-between gap-2 pb-2 border-b border-border/70">
+            <div className="flex items-start justify-between gap-2 pb-2.5 border-b">
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-bold text-sm truncate text-foreground" title={contextMenu.storeName}>
-                    {contextMenu.storeName}
-                  </span>
-                  {contextMenu.storeCode && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-semibold border">
-                      #{contextMenu.storeCode}
-                    </span>
-                  )}
-                </div>
-                {contextMenu.region && (
-                  <div className="flex items-center gap-1 text-[11px] text-muted-foreground mt-0.5">
-                    <MapPin size={11} className="shrink-0 text-primary" />
-                    <span className="truncate">{contextMenu.region}</span>
-                  </div>
-                )}
+                <div className="font-bold text-[15px] leading-snug" title={contextMenu.storeName}>{contextMenu.storeName}</div>
+                <div className="text-[13px] text-muted-foreground">{[contextMenu.storeCode, contextMenu.region].filter(Boolean).join(', ')}</div>
                 {contextMenu.routeName && (
-                  <div className="mt-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-muted/70 text-foreground border border-border/50">
-                    <span 
-                      className="w-2 h-2 rounded-full shrink-0" 
-                      style={{ backgroundColor: contextMenu.routeColor || '#f59e0b' }} 
-                    />
-                    <span className="truncate">{contextMenu.routeName}</span>
-                    {contextMenu.stopSequenceNumber !== null && contextMenu.stopSequenceNumber !== undefined && (
-                      <span className="opacity-80">· №{contextMenu.stopSequenceNumber}</span>
-                    )}
+                  <div className="mt-1 flex items-center gap-1.5 text-[13px] min-w-0">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: contextMenu.routeColor || '#f59e0b' }} />
+                    <span className="truncate">{contextMenu.stopSequenceNumber ? t('mpStopNo', { r: contextMenu.routeName, n: contextMenu.stopSequenceNumber }) : contextMenu.routeName}</span>
                   </div>
                 )}
               </div>
-              <button 
+              <button
                 type="button"
                 onClick={() => setContextMenu(null)}
-                className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/70 transition-colors shrink-0 cursor-pointer"
-                title="Закрыть"
+                className="h-8 w-8 grid place-items-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0 cursor-pointer"
+                title={t('btnClose')}
+                aria-label={t('btnClose')}
               >
-                <X size={14} />
+                <X size={16} />
               </button>
             </div>
 
-            {/* Store Metrics Summary (Показатели магазина) */}
-            <div className="grid grid-cols-2 gap-1.5 my-2.5 p-2 rounded-lg bg-muted/40 border border-border/40 text-xs">
-              <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground font-medium">Заказов:</span>
-                <span className="font-bold text-foreground text-xs">{contextMenu.orders.length}</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground font-medium">Общий объём:</span>
-                <span className="font-bold text-foreground text-xs">{roundUp(contextMenu.totalVolume)} м³</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-[10px] text-muted-foreground font-medium">Общий вес:</span>
-                <span className="font-bold text-foreground text-xs">{roundUp(contextMenu.totalWeight)} кг</span>
-              </div>
-              {contextMenu.totalSatir > 0 && (
-                <div className="flex flex-col">
-                  <span className="text-[10px] text-muted-foreground font-medium">Товаров (Sətir):</span>
-                  <span className="font-bold text-foreground text-xs">{contextMenu.totalSatir}</span>
-                </div>
-              )}
-            </div>
+            <dl className="grid grid-cols-3 gap-2 my-2.5 text-[13px]">
+              {[
+                [t('volume'), `${num(contextMenu.totalVolume, 1)} ${t('unitM3')}`],
+                [t('weight'), `${num(contextMenu.totalWeight)} ${t('unitKg')}`],
+                ...(contextMenu.totalSatir > 0 ? [[t('satir'), num(contextMenu.totalSatir)]] : []),
+              ].map(([label, value]) => (
+                <div key={label}><dt className="text-[12px] text-muted-foreground">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>
+              ))}
+            </dl>
 
-            {/* Orders selection header + quick actions */}
-            <div className="flex items-center justify-between pb-1.5 pt-0.5 text-[11px]">
-              <span className="font-semibold text-muted-foreground uppercase text-[10px] tracking-wider">
-                Заказы ({contextMenu.orders.length})
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const allIds = contextMenu.orders.map(o => o.id);
-                    const notSelected = allIds.filter(id => !selectedOrderIds.includes(id));
-                    if (notSelected.length > 0) {
-                      onToggleOrder(notSelected);
-                    }
-                  }}
-                  className="text-[10px] text-primary hover:underline font-medium cursor-pointer"
-                >
-                  Выбрать все
-                </button>
-                <span className="text-muted-foreground/40">|</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const selectedInStore = contextMenu.orders.filter(o => selectedOrderIds.includes(o.id)).map(o => o.id);
-                    if (selectedInStore.length > 0) {
-                      onToggleOrder(selectedInStore);
-                    }
-                  }}
-                  className="text-[10px] text-muted-foreground hover:text-foreground font-medium cursor-pointer"
-                >
-                  Снять
-                </button>
-              </div>
+            <div className="flex items-center justify-between gap-3 pb-1.5 text-[13px]">
+              <span className="font-semibold">{count('dayOrders', contextMenu.orders.length)}</span>
+              {contextMenu.orders.every(o => selectedOrderIds.includes(o.id)) ? (
+                <button type="button" onClick={() => onToggleOrder(contextMenu.orders.map(o => o.id))} className="text-primary hover:underline font-medium cursor-pointer">{t('bulkClearSelection')}</button>
+              ) : (
+                <button type="button" onClick={() => onToggleOrder(contextMenu.orders.map(o => o.id).filter(id => !selectedOrderIds.includes(id)))} className="text-primary hover:underline font-medium cursor-pointer">{t('bulkSelectAll')}</button>
+              )}
             </div>
 
             {/* List of orders */}
@@ -1180,21 +1181,10 @@ export function MapView({
                       }}
                       className="rounded border-input text-primary focus:ring-primary h-3.5 w-3.5 cursor-pointer shrink-0"
                     />
-                    <div className="flex flex-col min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="font-semibold text-foreground text-[11px] truncate">
-                          {order.orderNumber}
-                        </span>
-                        {order.satir !== undefined && order.satir > 0 && (
-                          <span className="text-[9px] text-muted-foreground font-mono">
-                            {order.satir} тов.
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[10px] text-muted-foreground">
-                        {roundUp(order.volume)} м³ · {roundUp(order.weight)} кг
-                      </span>
-                    </div>
+                    <span className="flex flex-col min-w-0 flex-1 text-[13px]">
+                      <span className="font-semibold text-foreground truncate">{order.orderNumber}</span>
+                      <span className="text-muted-foreground tabular-nums">{num(order.volume, 1)} {t('unitM3')}, {num(order.weight)} {t('unitKg')}{order.satir ? `, ${num(order.satir)} ${t('satirUnit')}` : ''}</span>
+                    </span>
                   </label>
                 );
               })}
@@ -1205,49 +1195,7 @@ export function MapView({
 
       {/* Routing Progress Overlay */}
       <AnimatePresence>
-        {isRouting && (
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[2000] bg-background/80 backdrop-blur-sm flex items-center justify-center p-6"
-          >
-            <Card className="w-full max-w-2xl shadow-2xl border-primary/20">
-              <div className="p-6 space-y-6">
-                <div className="flex items-center justify-between">
-                  <div className="space-y-1">
-                    <h2 className="text-2xl font-bold text-primary">Создание маршрутов</h2>
-                    <p className="text-sm text-muted-foreground">{routingProgress.message}</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-3xl font-black text-primary">{routingProgress.percent}%</div>
-                  </div>
-                </div>
-
-                <div className="w-full h-3 bg-muted rounded-full overflow-hidden border">
-                  <motion.div 
-                    className="h-full bg-primary"
-                    initial={{ width: 0 }}
-                    animate={{ width: `${routingProgress.percent}%` }}
-                    transition={{ duration: 0.3 }}
-                  />
-                </div>
-
-                <div className="bg-black/5 dark:bg-white/5 rounded-lg p-4 h-64 overflow-y-auto font-mono text-[10px] space-y-1 scrollbar-thin border">
-                  {routingProgress.logs.map((log, i) => (
-                    <div key={`routing-log-line-${i}`} className={cn(i === 0 ? "text-primary font-bold" : "text-muted-foreground")}>
-                      {i === 0 ? "> " : "  "} {log}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex justify-end">
-                  <Button variant="outline" onClick={() => setIsRouting(false)}>Отмена</Button>
-                </div>
-              </div>
-            </Card>
-          </motion.div>
-        )}
+        {isRouting && <RoutingProgress percent={routingProgress.percent} onCancel={onCancelRouting} />}
       </AnimatePresence>
     </div>
   );

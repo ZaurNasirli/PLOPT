@@ -108,7 +108,7 @@ export const RouteFocusPanel: React.FC<RouteFocusPanelProps> = ({
 
           {/* Stops in visit order */}
           <ol className="overflow-y-auto grid grid-cols-1 lg:grid-cols-2 border-t">
-            <StopRow n="С" dark name={t('rvDepotStart')} sub="" right="0" unitKm={t('unitKm')} />
+            <StopRow n={t('rvDepotLetter')} dark name={t('rvDepotStart')} sub="" right="0" unitKm={t('unitKm')} />
             {insight.stops.map((s, k) => (
               <StopRow
                 key={`stop-${route.id}-${k}`}
@@ -121,7 +121,7 @@ export const RouteFocusPanel: React.FC<RouteFocusPanelProps> = ({
                 unitKm={t('unitKm')}
               />
             ))}
-            <StopRow n="С" dark name={t('rvDepotEnd')} sub="" right={`+${insight.returnKm}`} total={`${insight.km} ${t('rvTotal')}`} unitKm={t('unitKm')} />
+            <StopRow n={t('rvDepotLetter')} dark name={t('rvDepotEnd')} sub="" right={`+${insight.returnKm}`} total={`${insight.km} ${t('rvTotal')}`} unitKm={t('unitKm')} />
           </ol>
         </>
       )}

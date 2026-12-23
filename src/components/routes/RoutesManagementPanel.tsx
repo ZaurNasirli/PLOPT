@@ -93,6 +93,9 @@ export interface RoutesManagementPanelProps {
   onToggleLockRoute?: (routeId: string) => void;
   onOpenWhatIf?: () => void;
   onOpenConstraints?: () => void;
+  /** the way by road is being measured right now */
+  measuring?: boolean;
+  onMeasure?: () => void;
   // New route list
   routeListItems: RouteInsight[];
   routeListTotal: number;
@@ -101,9 +104,9 @@ export interface RoutesManagementPanelProps {
   onSetRouteListFilter: (f: RouteListFilter) => void;
   onSetRouteListSort: (s: RouteListSort) => void;
   onOpenSummaryTable: () => void;
-  /** Stops and actions of the chosen route, shown inside the list («Каспий») */
+  /** Stops and actions of the chosen route, shown inside the list (designs with a rail) */
   routeListExpanded?: React.ReactNode;
-  /** «Каспий»: plan tools as one row of small buttons, the road-geometry line only while it is still calculating */
+  /** Designs with a rail: plan tools as one row of small buttons, the road-geometry line only while it is still calculating */
   compact?: boolean;
 }
 
@@ -152,6 +155,8 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
   onToggleLockRoute,
   onOpenWhatIf,
   onOpenConstraints,
+  measuring,
+  onMeasure,
   routeListItems,
   routeListTotal,
   routeListFilter,
@@ -163,6 +168,7 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
   compact = false,
 }) => {
   const { t } = useTranslation();
+  const onRoad = routes.filter(r => r.isRealRoad).length;
   const toolBtn = 'h-8 w-8 inline-flex items-center justify-center rounded-lg border bg-card text-muted-foreground hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors disabled:opacity-40 disabled:pointer-events-none';
 
   return (
@@ -173,6 +179,7 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
       }}
     >
       <div className="flex flex-col gap-2">
+        {!compact && (
         <div className="flex gap-2">
           <button 
             type="button"
@@ -207,14 +214,19 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             <span>{t('btnOptimizeAll')}</span>
           </button>
         </div>
+        )}
 
         {compact ? (
           <>
-        {/* «Каспий»: the plan tools in one row of small buttons, the plan check on the right */}
-        <div className="flex items-center gap-1">
-          <button type="button" className={toolBtn} onClick={onExportRoutesToExcel} disabled={routes.length === 0}
-            title="Экспорт маршрутов и точек в Excel (.xlsx)" aria-label="Excel">
-            <FileSpreadsheet size={15} />
+        {/* the plan tools in one row of small buttons, the plan check on the right */}
+        {selectedOrderIds.length > 0 && (
+          <button type="button" onClick={onCreateRoute} className="h-10 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground text-[13.5px] font-semibold hover:bg-primary/90 cursor-pointer">
+            <Plus size={17} /> {t('btnCreateRoute')}: {selectedOrderIds.length}
+          </button>
+        )}
+        <div className="flex flex-wrap items-center gap-1">
+          <button type="button" className={toolBtn} onClick={onOptimizeAll} disabled={isOptimizingAll || routes.length === 0} title={t('btnOptimizeAll')} aria-label={t('btnOptimizeAll')}>
+            {isOptimizingAll ? <span className="w-3.5 h-3.5 border-2 border-primary border-t-transparent rounded-full animate-spin" /> : <Wand2 size={15} />}
           </button>
           <button type="button" className={toolBtn} onClick={onExportRoutesToPdf} disabled={routes.length === 0}
             title={t('exportPdfDesc')} aria-label={t('btnExportPdf')}>
@@ -226,14 +238,22 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
           </button>
           {onOpenWhatIf && (
             <button type="button" className={toolBtn} onClick={onOpenWhatIf}
-              title="What-If Анализ: Моделирование сценариев (5 vs 6 vs 7 машин)" aria-label="What-If">
+              title={t('qaWhatIf')} aria-label={t('qaWhatIf')}>
               <Sparkles size={15} />
             </button>
           )}
           {onOpenConstraints && (
             <button type="button" className={toolBtn} onClick={onOpenConstraints}
-              title="Ограничения: Must Stay Together, Avoid Together, Фиксация точек" aria-label="Связки / Lock">
+              title={t('qaConstraints')} aria-label={t('qaConstraints')}>
               <Lock size={14} />
+            </button>
+          )}
+          <button type="button" className={toolBtn} onClick={() => onSaveVersion(`${t('scenarioWord')} ${routeVersions.length + 1}`)} title={t('btnSaveScenario')} aria-label={t('btnSaveScenario')}>
+            <Save size={15} />
+          </button>
+          {routes.length > 0 && (
+            <button type="button" className={cn(toolBtn, 'hover:bg-destructive/10 hover:text-destructive')} onClick={onClearAllRoutes} title={t('btnClearAllRoutes')} aria-label={t('btnClearAllRoutes')}>
+              <Trash2 size={15} />
             </button>
           )}
           <button
@@ -267,10 +287,10 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             )}
             onClick={onExportRoutesToExcel}
             disabled={routes.length === 0}
-            title="Экспорт маршрутов и точек в Excel (.xlsx)"
+            title={t('btnExportRoutesHint')}
           >
             <FileSpreadsheet size={14} className="text-emerald-600 dark:text-emerald-400" />
-            <span>Экспорт Excel</span>
+            <span>{t('btnExportRoutes')}</span>
           </button>
 
           <button 
@@ -334,10 +354,10 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
               type="button"
               className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
               onClick={onOpenWhatIf}
-              title="What-If Анализ: Моделирование сценариев (5 vs 6 vs 7 машин)"
+              title={t('wiTitle')}
             >
               <Sparkles size={13} />
-              <span>What-If Анализ</span>
+              <span>{t('wiTitle')}</span>
             </button>
           )}
           {onOpenConstraints && (
@@ -345,10 +365,10 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
               type="button"
               className="flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-background hover:bg-accent text-foreground text-xs font-semibold cursor-pointer transition-colors shadow-2xs"
               onClick={onOpenConstraints}
-              title="Ограничения: Must Stay Together, Avoid Together, Фиксация точек"
+              title={t('cnLead')}
             >
               <Lock size={12} className="text-amber-500" />
-              <span>Связки / Lock</span>
+              <span>{t('cnTitle')}</span>
             </button>
           )}
         </div>
@@ -356,43 +376,21 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
         )}
       </div>
 
-      {compact ? (
-        <>
-      {routes.length > 0 && routes.some(r => !r.isRealRoad) && (
-        <div className="flex items-center gap-2 text-[11.5px] text-muted-foreground px-0.5">
-          <Navigation size={13} className="text-primary shrink-0" />
-          <span className="truncate">{t('calculatingNavPath', { count: routes.length - routes.filter(r => r.isRealRoad).length })}</span>
-          <span className="ml-auto tabular-nums font-semibold text-foreground">{routes.filter(r => r.isRealRoad).length} / {routes.length}</span>
+      {/* the way by road: how many routes have it, and a button when nobody is measuring the rest */}
+      {routes.length > 0 && (onRoad < routes.length || !compact) && (
+        <div className={cn('flex items-center gap-2 text-[13px] text-muted-foreground', compact ? 'px-0.5' : 'p-2.5 bg-muted/40 border rounded-xl')}>
+          <Navigation size={14} className={cn('shrink-0', measuring ? 'text-primary animate-pulse' : '')} />
+          <span className="min-w-0 truncate">{onRoad === routes.length ? t('allRoutesRealRoad') : t(measuring ? 'rvRoadsNow' : 'rvRoadsPart')}</span>
+          <span className="ml-auto shrink-0 whitespace-nowrap tabular-nums font-semibold text-foreground">{onRoad} / {routes.length}</span>
+          {!measuring && onRoad < routes.length && onMeasure && (
+            <button type="button" onClick={onMeasure} className="shrink-0 font-medium text-primary hover:underline underline-offset-4 cursor-pointer">{t('rvRoadsTry')}</button>
+          )}
         </div>
-      )}
-        </>
-      ) : (
-        <>
-      {routes.length > 0 && (
-        <div className="p-2.5 bg-muted/40 border rounded-xl space-y-1">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-muted-foreground flex items-center gap-1.5 text-[11px]">
-              <Navigation size={13} className="text-emerald-500 shrink-0" />
-              {t('navPathOsrm')}:
-            </span>
-            <span className="font-bold text-[11px] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-              {routes.filter(r => r.isRealRoad).length} / {routes.length}
-            </span>
-          </div>
-          <div className="text-[10px] text-muted-foreground">
-            {routes.filter(r => r.isRealRoad).length === routes.length ? (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium">{t('allRoutesRealRoad')}</span>
-            ) : (
-              <span>{t('calculatingNavPath', { count: routes.length - routes.filter(r => r.isRealRoad).length })}</span>
-            )}
-          </div>
-        </div>
-      )}
-        </>
       )}
 
       {/* Route List Header & Date-grouped Routes */}
       <div className="space-y-2">
+        {!compact && (
         <div className="flex items-center justify-between text-xs px-0.5 pt-0.5">
           <span className="text-muted-foreground font-medium text-[11px]">
             {t('totalRoutes')}: <span className="text-foreground font-bold">{routes.length}</span>
@@ -423,6 +421,7 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
             )}
           </div>
         </div>
+        )}
 
         {/* Quick Date Chips Filter */}
           {dateGroupedRoutes.length > 1 && (
@@ -461,9 +460,9 @@ export const RoutesManagementPanel: React.FC<RoutesManagementPanelProps> = ({
                         : "bg-muted/40 hover:bg-muted text-muted-foreground border-border"
                     )}
                     onClick={() => onSelectRouteDateFilter(g.date)}
-                    title={g.date}
+                    title={g.date === 'Без даты' ? t('noDate') : g.date}
                   >
-                    <span>{g.date}</span>
+                    <span>{g.date === 'Без даты' ? t('noDate') : g.date}</span>
                     {isToday && (
                       <span className={cn("text-[8px] px-1 py-0.2 rounded font-extrabold uppercase", isDateActive ? "bg-amber-400 text-slate-950" : "bg-amber-500/20 text-amber-600 dark:text-amber-400")}>
                         {t('dateToday')}

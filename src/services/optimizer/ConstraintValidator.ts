@@ -217,6 +217,17 @@ export function checkHardLimits(routeOrders: Order[], limits: RoutingLimits, opt
   return true;
 }
 
+/** Can this very truck take these orders: load on the way and the truck type each order allows */
+export function truckFits(routeOrders: Order[], truck: TruckType, limits: RoutingLimits): boolean {
+  const peak = peakLoad(routeOrders);
+  const tol = loadToleranceRatio(limits);
+  if (peak.w > truck.maxWeight * tol || peak.v > truck.maxVolume * tol) return false;
+  return routeOrders.every(order => {
+    const allowed = findAllowedTruck(order.allowedTruckType, limits.truckTypes ?? []);
+    return !allowed || truck.rank <= allowed.rank;
+  });
+}
+
 /**
  * Finds the most efficient truck assignment (smallest rank capable).
  * Falls back to the largest capacity truck if a single oversized order exceeds standard limits.

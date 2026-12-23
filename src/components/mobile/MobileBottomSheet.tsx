@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChevronUp, ChevronDown, X } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { useTranslation } from '../../i18n/I18nContext';
 
 export type BottomSheetState = 'peek' | 'half' | 'full';
 
@@ -26,6 +27,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
   onClose,
   className
 }) => {
+  const { t } = useTranslation();
   const [internalState, setInternalState] = useState<BottomSheetState>('peek');
   const currentState = controlledState !== undefined ? controlledState : internalState;
 
@@ -37,10 +39,11 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
     }
   };
 
+  // shares of the area between the header and the bottom bar, so the sheet also fits the phone frame on a computer
   const heights = {
-    peek: '80px',
-    half: '52vh',
-    full: '88vh'
+    peek: '84px',
+    half: '62%',
+    full: '96%'
   };
 
   if (!isOpen) return null;
@@ -54,7 +57,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/40 z-[1200] backdrop-blur-[2px]"
+            className="absolute inset-0 bg-black/40 z-[1200]"
             onClick={() => updateState('peek')}
           />
         )}
@@ -67,7 +70,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
         }}
         transition={{ type: 'spring', damping: 28, stiffness: 280 }}
         className={cn(
-          "fixed bottom-16 left-0 right-0 z-[1300] bg-card/95 backdrop-blur-md border-t border-border rounded-t-3xl shadow-2xl flex flex-col overflow-hidden max-w-lg mx-auto",
+          "absolute bottom-0 left-0 right-0 z-[1300] bg-card border-t border-border rounded-t-2xl shadow-2xl flex flex-col overflow-hidden max-w-lg mx-auto",
           className
         )}
       >
@@ -98,7 +101,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                   else if (currentState === 'half') updateState('peek');
                   else updateState('half');
                 }}
-                aria-label={currentState === 'peek' ? 'Развернуть' : 'Свернуть'}
+                aria-label={currentState === 'peek' ? t('rvExpand') : t('rvCollapse')}
               >
                 {currentState === 'peek' ? (
                   <ChevronUp size={18} />
@@ -116,7 +119,7 @@ export const MobileBottomSheet: React.FC<MobileBottomSheetProps> = ({
                     updateState('peek');
                     onClose();
                   }}
-                  aria-label="Закрыть"
+                  aria-label={t('rvClose')}
                 >
                   <X size={16} />
                 </button>

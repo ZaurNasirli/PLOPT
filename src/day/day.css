@@ -1,0 +1,337 @@
+/*
+ * «Gün»: the delivery day. Three materials: the asphalt of the road strip, the plate of the road sign and
+ * the paper of the side panel. Colours come from the design of the app; only the asphalt is the page's own.
+ */
+.day-root {
+  --day-road: #2B3540;
+  --day-paint: #FFFFFF;
+  --day-sign: #0B57B7;
+  --day-sign-ink: #FFFFFF;
+  --day-sign-line: #FFFFFF;
+  --day-sign-strong: #FFFFFF;
+  --day-halo: #FFFFFF;
+  --day-mark-ink: #1C2126;
+  --day-mark-paper: #FFFFFF;
+  --day-depot: #1C2126;
+  --day-depot-ink: #FFFFFF;
+  --day-warn: #F5B800;
+  --day-warn-text: #865400;
+  --day-bad-text: #B3261E;
+  --day-ok-text: #14713D;
+  --day-r: 9px;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.day-root.is-dark {
+  --day-road: #171D26;
+  --day-halo: #10151C;
+  --day-mark-ink: #F2F5F7;
+  --day-mark-paper: #1B222B;
+  --day-depot: #F2F5F7;
+  --day-depot-ink: #161B21;
+  --day-warn-text: #FFC94A;
+  --day-bad-text: #FF9A92;
+  --day-ok-text: #6FD49A;
+  --day-truck-wheel: #E9EDF1;
+  --day-truck-ground: #1B222B;
+}
+html[data-design="night"] .day-root.is-dark {
+  --day-road: #0B1424;
+  --day-sign: #16253C;
+  --day-sign-ink: #E8EEF5;
+  --day-sign-line: #F0A63A;
+  --day-sign-strong: #F0A63A;
+  --day-halo: #0C1626;
+  --day-mark-paper: #16253C;
+  --day-depot: #F0A63A;
+  --day-depot-ink: #14213A;
+  --day-truck-ground: #16253C;
+}
+html[data-design="night"]:not(.dark) .day-root { --day-sign: #22314A; --day-sign-line: #F0A63A; --day-road: #22314A; }
+html[data-design="caspian"] .day-root { --day-sign: #0B6B75; --day-road: #22323A; --day-depot: #16212A; }
+html[data-design="caspian"] .day-root.is-dark { --day-sign: #0C525A; --day-road: #0F181D; --day-halo: #111619; --day-mark-paper: #182026; --day-depot: #E6ECEF; --day-truck-ground: #182026; }
+html[data-design="magistral"] .day-root { --day-sign: #0B57A4; --day-road: #2A3037; --day-depot: #0B57A4; --day-warn: #FFC91F; }
+html[data-design="magistral"] .day-root.is-dark { --day-sign: #0A4A8C; --day-road: #0E1215; --day-halo: #14181C; --day-mark-paper: #1C2227; --day-depot: #6DB1F5; --day-depot-ink: #07182A; --day-truck-ground: #1C2227; --day-warn-text: #FFC91F; }
+html[data-design="vedomost"] .day-root { --day-sign: #1D2129; --day-road: #2A2F39; --day-depot: #A3173F; }
+html[data-design="vedomost"] .day-root.is-dark { --day-sign: #0E1014; --day-road: #0E1014; --day-halo: #14161B; --day-mark-paper: #1B1E25; --day-depot: #E0466F; --day-depot-ink: #1D0710; --day-truck-ground: #1B1E25; }
+
+.day-root button { font: inherit; color: inherit; cursor: pointer; }
+.day-root button:disabled { cursor: default; }
+.day-root :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; border-radius: 6px; }
+.day-root input { font: inherit; color: inherit; }
+
+.day-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.day-stage { position: relative; flex: 1 1 0; min-height: 240px; overflow: hidden; }
+
+/* ---------------------------------------------------------------------------------------------- the map */
+.day-map .leaflet-container { background: #E9EDF0; font: inherit; }
+.day-map .leaflet-tile { filter: saturate(.5) brightness(1.04) contrast(.95); }
+.is-dark .day-map .leaflet-container { background: #10151C; }
+.is-dark .day-map .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.86) saturate(.35); }
+.day-map .leaflet-control-attribution { background: color-mix(in srgb, var(--color-card) 78%, transparent) !important; color: var(--color-muted-foreground) !important; font-size: 10.5px; }
+.day-map .leaflet-control-attribution a { color: inherit !important; }
+.day-mapgroup { display: flex; flex-direction: column; border-radius: var(--day-r); overflow: hidden; background: var(--color-card); box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 6px 18px rgba(0,0,0,.14); }
+.day-mapbtn { width: 38px; height: 38px; display: grid; place-items: center; }
+.day-mapbtn + .day-mapbtn { border-top: 1px solid var(--color-border); }
+.day-mapbtn:hover { background: var(--color-muted); }
+
+.day-tip {
+  position: absolute; z-index: 1200; pointer-events: none; width: max-content; max-width: 260px;
+  padding: 8px 11px; border-radius: 8px; font-size: 12.5px; line-height: 1.35;
+  background: var(--color-popover); color: var(--color-popover-foreground);
+  box-shadow: 0 0 0 1px var(--color-border), 0 8px 24px rgba(0,0,0,.24);
+}
+
+/* -------------------------------------------------------------------------------------- the road sign */
+.day-sign {
+  position: absolute; left: 20px; top: 20px; z-index: 600; width: 236px; padding: 12px 15px 13px;
+  background: var(--day-sign); color: var(--day-sign-ink);
+  border: 2px solid var(--day-sign-line); border-radius: 11px;
+  box-shadow: 0 0 0 4px var(--day-sign), 0 14px 34px rgba(0,0,0,.3);
+}
+.day-sign-date { display: flex; align-items: center; gap: 4px; margin: -2px 0 6px -4px; font-weight: 600; font-size: 13.5px; }
+.day-sign-date span { padding-left: 4px; }
+.day-sign-date button { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; }
+.day-sign-date button:hover:not(:disabled) { background: color-mix(in srgb, var(--day-sign-ink) 18%, transparent); }
+.day-sign-date button:disabled { opacity: .3; }
+.day-sign-date button + span { padding-left: 0; }
+.day-sign-date b { margin-left: auto; padding: 1px 7px; border-radius: 5px; background: var(--day-warn); color: #1C2126; font-size: 12px; font-weight: 700; }
+.day-sign-clock { display: flex; align-items: center; gap: 10px; font-size: 54px; line-height: .92; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; color: var(--day-sign-strong); }
+.day-sign-rows { margin: 12px 0 0; }
+.day-sign-rows > div { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; font-size: 15.5px; font-weight: 600; transition: opacity .25s; }
+.day-sign-rows > div.is-zero { opacity: .55; }
+.day-sign-rows dt { display: flex; align-items: center; gap: 8px; }
+.day-sign-rows dt svg { flex: none; }
+.day-sign-rows dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 800; }
+.day-sign-total { display: grid; gap: 5px; margin-top: 9px; padding-top: 10px; border-top: 1.5px solid color-mix(in srgb, var(--day-sign-line) 45%, transparent); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.day-sign-bar { height: 7px; border-radius: 3px; background: color-mix(in srgb, var(--day-sign-ink) 26%, transparent); overflow: hidden; }
+.day-sign-bar i { display: block; height: 100%; background: var(--day-sign-strong); border-radius: 0 3px 3px 0; }
+.day-sign-big { width: 330px; padding: 18px 22px 20px; }
+.day-sign-big .day-sign-clock { font-size: 82px; }
+.day-sign-big .day-sign-rows > div { font-size: 22px; padding: 5px 0; }
+.day-sign-big .day-sign-rows dt svg { width: 21px; height: 21px; }
+.day-sign-big .day-sign-date, .day-sign-big .day-sign-total { font-size: 16px; }
+@media (max-height: 760px) {
+  .day-sign:not(.day-sign-big) { padding: 9px 13px 10px; width: 216px; }
+  .day-sign:not(.day-sign-big) .day-sign-clock { font-size: 42px; }
+  .day-sign:not(.day-sign-big) .day-sign-rows { margin-top: 7px; }
+  .day-sign:not(.day-sign-big) .day-sign-rows > div { font-size: 14px; padding: 1.5px 0; }
+}
+.day-live { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #2ECC71; animation: day-live 2s ease-out infinite; }
+@keyframes day-live { 0% { box-shadow: 0 0 0 0 rgba(46,204,113,.6); } 70%, 100% { box-shadow: 0 0 0 8px rgba(46,204,113,0); } }
+
+/* ---------------------------------------------------------------------------------------- the road strip */
+.day-strip { flex: none; position: relative; z-index: 700; background: var(--color-card); border-top: 1px solid var(--color-border); }
+.day-strip-bar { display: flex; align-items: center; gap: 10px; padding: 9px 14px 8px; }
+.day-play { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--color-primary); color: var(--color-primary-foreground) !important; }
+.day-play:hover { filter: brightness(1.08); }
+.day-seg { display: inline-flex; height: 32px; border-radius: var(--day-r); overflow: hidden; box-shadow: inset 0 0 0 1px var(--color-border); }
+.day-seg button { min-width: 38px; padding: 0 9px; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+.day-seg button + button { border-left: 1px solid var(--color-border); }
+.day-seg button:hover { background: var(--color-muted); }
+.day-seg button[aria-pressed="true"] { background: var(--color-foreground); color: var(--color-background); }
+.day-chip { height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 8px; border-radius: var(--day-r); box-shadow: inset 0 0 0 1px var(--color-border); font-size: 13px; font-weight: 600; white-space: nowrap; }
+button.day-chip:hover { background: var(--color-muted); }
+.day-chip .day-live { width: 8px; height: 8px; animation: none; background: var(--color-muted-foreground); }
+.day-chip.is-on { box-shadow: inset 0 0 0 1.5px var(--color-foreground); }
+.day-chip.is-on .day-live { background: #1FA75A; animation: day-live 2s ease-out infinite; }
+.day-chip-field { padding-right: 4px; font-weight: 500; color: var(--color-muted-foreground); }
+.day-chip-field input { height: 26px; padding: 0 4px; border: 0; border-radius: 5px; background: transparent; color: var(--color-foreground); font-weight: 600; font-variant-numeric: tabular-nums; }
+.day-strip-hint { margin-left: auto; font-size: 12.5px; color: var(--color-muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.day-strip-scroll { overflow: hidden auto; }
+.day-ruler, .day-lanes { display: grid; grid-template-columns: 148px minmax(0, 1fr); }
+.day-ruler { position: sticky; top: 0; z-index: 3; height: 26px; background: var(--color-card); }
+.day-hour { position: absolute; bottom: 5px; transform: translateX(-50%); font-size: 11.5px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+.day-flag { position: absolute; left: 0; bottom: 0; padding: 4px 7px 3px; border-radius: 6px 6px 0 0; background: var(--color-foreground); color: var(--color-background); font-size: 12.5px; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; will-change: transform; }
+.day-real { position: absolute; bottom: 0; transform: translateX(-50%); border: 5px solid transparent; border-top-color: #1FA75A; border-bottom: 0; }
+.day-road { background: var(--day-road); outline-offset: -3px !important; user-select: none; }
+.day-lane-names { background: var(--color-card); border-right: 3px solid var(--day-road); }
+.day-lane-name { width: 100%; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 14px; font-size: 12.5px; text-align: left; }
+.day-lane-name:hover { background: var(--color-muted); }
+.day-lane-name.is-on { background: var(--color-muted); font-weight: 700; }
+
+/* ---------------------------------------------------------------------------------------- the side panel */
+.day-side { min-height: 0; overflow: hidden auto; background: var(--color-card); border-left: 1px solid var(--color-border); }
+.day-panel { display: flex; flex-direction: column; min-height: 100%; padding: 16px 18px 22px; gap: 16px; }
+.day-panel h2 { font-size: 16px; line-height: 1.25; font-weight: 700; }
+.day-summary { display: flex; justify-content: space-between; gap: 10px; }
+.day-summary b { display: block; font-size: 25px; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.day-summary span { display: block; margin-top: 5px; font-size: 12.5px; color: var(--color-muted-foreground); }
+.day-panel-actions { display: flex; gap: 8px; }
+.day-btn { height: 36px; padding: 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: var(--day-r); font-size: 13px; font-weight: 600; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--color-border); cursor: pointer; }
+.day-btn:hover { background: var(--color-muted); }
+.day-btn-icon { width: 38px; padding: 0; flex: none; }
+.day-btn-main { flex: 1; background: var(--color-primary); color: var(--color-primary-foreground) !important; box-shadow: none; }
+.day-btn-main:hover { background: color-mix(in srgb, var(--color-primary) 88%, var(--color-foreground)); }
+.day-btn-small { height: 30px; padding: 0 11px; font-size: 12.5px; }
+.day-btn:focus-within { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+.day-link { align-self: flex-start; font-size: 12.5px; font-weight: 600; color: var(--color-primary) !important; text-align: left; }
+.day-link:hover { text-decoration: underline; }
+.day-icon { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 8px; color: var(--color-muted-foreground); }
+.day-icon:hover { background: var(--color-muted); color: var(--color-foreground); }
+
+.day-block { display: grid; gap: 9px; padding-top: 15px; border-top: 1px solid var(--color-border); }
+.day-block > h2 { display: flex; align-items: center; gap: 8px; }
+.day-count { min-width: 20px; height: 20px; padding: 0 6px; display: inline-grid; place-items: center; border-radius: 5px; background: var(--day-warn); color: #1C2126; font-size: 12px; font-weight: 800; }
+.day-block-open { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+.day-block-open svg { color: var(--color-muted-foreground); transition: transform .15s; }
+.day-block-open:hover svg { transform: translateX(3px); }
+.day-note { font-size: 12.5px; color: var(--color-muted-foreground); }
+.day-good { display: flex; gap: 9px; font-weight: 500; }
+.day-good svg { flex: none; margin-top: 1px; color: var(--day-ok-text); }
+
+.day-issues { display: grid; margin: 0 -8px; }
+.day-issues button { width: 100%; display: grid; grid-template-columns: 24px minmax(0,1fr) 16px; align-items: start; gap: 9px; padding: 7px 8px; border-radius: 8px; text-align: left; }
+.day-issues button:hover:not(:disabled) { background: var(--color-muted); }
+.day-issues b { display: block; font-weight: 600; line-height: 1.3; }
+.day-issues .is-bad b { color: var(--day-bad-text); }
+.day-issues em { display: block; margin-top: 1px; font-style: normal; font-size: 12.5px; color: var(--color-muted-foreground); }
+.day-issue-icon { justify-self: center; margin-top: 1px; color: var(--day-warn-text); }
+.day-issues .is-bad .day-issue-icon { color: var(--day-bad-text); }
+.day-issues .day-shield { justify-self: center; }
+.day-go { margin-top: 2px; color: var(--color-muted-foreground); opacity: .6; }
+
+.day-advice { display: grid; gap: 8px; }
+.day-advice li { display: grid; gap: 4px; padding: 11px 12px 10px; border-radius: 10px; background: color-mix(in srgb, var(--color-muted) 62%, transparent); }
+.day-advice b { font-weight: 600; line-height: 1.32; }
+.day-advice em { font-style: normal; font-size: 12.5px; color: var(--color-muted-foreground); }
+.day-advice-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 2px; }
+/* a painted road arrow between the numbers of two routes */
+.day-arrow { position: relative; width: 20px; height: 10px; margin: 0 2px; color: var(--color-muted-foreground); }
+.day-arrow::before { content: ""; position: absolute; left: 0; right: 7px; top: 4px; height: 2px; background: currentColor; }
+.day-arrow::after { content: ""; position: absolute; right: 0; top: 0; border: 5px solid transparent; border-left: 8px solid currentColor; border-right: 0; }
+.day-advice-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; }
+.day-price { display: flex; flex-wrap: wrap; gap: 3px 11px; }
+.day-price i { font-style: normal; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); white-space: nowrap; }
+.day-price .is-good { color: var(--day-ok-text); }
+.day-advice .day-btn { background: var(--color-card); }
+.day-advice .day-btn:hover { background: var(--color-primary); color: var(--color-primary-foreground); box-shadow: none; }
+.day-advice-wait { display: grid; gap: 8px; }
+.day-advice-wait i { height: 78px; border-radius: 10px; background: var(--color-muted); opacity: .6; }
+.day-applied { display: grid; grid-template-columns: 17px minmax(0,1fr) auto; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, #1FA75A 14%, var(--color-card)); font-weight: 600; line-height: 1.3; }
+.day-applied svg { color: var(--day-ok-text); }
+.day-applied button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 9px; border-radius: 7px; font-size: 12.5px; }
+.day-applied button:hover { background: color-mix(in srgb, #1FA75A 20%, var(--color-card)); }
+
+.day-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; height: 92px; }
+.day-week > span { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; text-align: center; height: 100%; }
+.day-week em { font-style: normal; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); margin-bottom: 3px; }
+.day-week i { display: block; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--color-primary) 38%, var(--color-card)); }
+.day-week .is-top i { background: var(--color-primary); }
+.day-week small { margin-top: 5px; font-size: 12px; color: var(--color-muted-foreground); }
+.day-week .is-today small { color: var(--color-foreground); font-weight: 800; }
+.day-forecast { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px; }
+.day-forecast b { font-size: 25px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.day-forecast b small { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.day-weeks { display: flex; align-items: flex-end; gap: 4px; height: 48px; flex: none; }
+.day-weeks i { width: 11px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--color-muted-foreground) 45%, var(--color-card)); }
+.day-weeks .is-next { background: var(--color-primary); }
+.day-wait { height: 62px; border-radius: 9px; background: var(--color-muted); opacity: .6; }
+
+/* ------------------------------------------------------------------------------------------- one truck */
+.day-panel-head { display: flex; align-items: center; gap: 12px; }
+.day-panel-head p { font-size: 12.5px; color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
+.day-truck { display: grid; grid-template-columns: 122px minmax(0, 1fr); align-items: center; gap: 14px; }
+.day-truck-pic { width: 122px; height: auto; }
+.day-facts { display: flex; gap: 26px; margin: 0; }
+.day-facts dt { font-size: 12.5px; color: var(--color-muted-foreground); }
+.day-facts dd { margin: 0; font-size: 20px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.day-facts .is-bad { color: var(--day-bad-text); }
+.day-facts .is-warn { color: var(--day-warn-text); }
+.day-form { display: grid; gap: 7px; padding: 14px 0; border-block: 1px solid var(--color-border); }
+.day-form label { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; }
+.day-form label > span:first-child { font-size: 13px; color: var(--color-muted-foreground); }
+.day-form input { width: 100%; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--color-muted); font-weight: 600; }
+.day-form input::placeholder { color: var(--color-muted-foreground); font-weight: 400; opacity: .75; }
+.day-stepper { display: grid; grid-template-columns: 34px minmax(0,1fr) 34px; gap: 4px; }
+.day-stepper button { display: grid; place-items: center; border-radius: 8px; background: var(--color-muted); }
+.day-stepper button:hover { background: var(--color-primary); color: var(--color-primary-foreground); }
+.day-stepper input { text-align: center; font-variant-numeric: tabular-nums; }
+
+.day-stops { position: relative; display: grid; }
+.day-stops li { position: relative; }
+.day-stops button { width: 100%; display: grid; grid-template-columns: 44px minmax(0,1fr); gap: 34px; padding: 7px 6px 7px 0; border-radius: 8px; text-align: left; }
+.day-stops button:hover { background: var(--color-muted); }
+.day-stops time { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.day-stops b { display: block; font-weight: 600; line-height: 1.3; }
+.day-stops em { font-style: normal; font-size: 12.5px; color: var(--color-muted-foreground); font-variant-numeric: tabular-nums; }
+.day-stops strong { display: block; font-size: 12.5px; font-weight: 700; color: var(--day-warn-text); }
+/* the road between the time and the name: driven part solid, the rest dashed */
+.day-stops li::before { content: ""; position: absolute; left: 60px; top: 0; bottom: 0; width: 3px; background: repeating-linear-gradient(to bottom, var(--route) 0 6px, transparent 6px 12px); opacity: .55; }
+.day-stops li.is-done::before { background: var(--route); opacity: 1; }
+.day-stops li:first-child::before { top: 16px; }
+.day-stops li:last-child::before { bottom: calc(100% - 16px); }
+.day-stops li::after { content: ""; position: absolute; left: 55px; top: 10px; width: 13px; height: 13px; border-radius: 50%; background: var(--color-card); border: 3px solid var(--route); }
+.day-stops li.is-done::after { background: var(--route); }
+.day-stops li.is-here::after { box-shadow: 0 0 0 5px color-mix(in srgb, var(--route) 30%, transparent); }
+.day-stops li.is-miss::after { border-color: var(--day-warn); }
+.day-stops li.is-depot::after { border-radius: 4px; }
+.day-stops .is-depot span { font-weight: 600; }
+
+/* ------------------------------------------------------------------------------------------- the start */
+.day-start { display: grid; gap: 9px; }
+.day-start p { color: var(--color-muted-foreground); line-height: 1.45; }
+.day-start .day-panel-actions { margin-top: 4px; }
+.day-start + .day-summary { padding-top: 16px; border-top: 1px solid var(--color-border); }
+.day-progress { display: grid; gap: 7px; }
+.day-progress span { height: 8px; border-radius: 4px; background: var(--color-muted); overflow: hidden; }
+.day-progress i { display: block; height: 100%; border-radius: 4px; background: var(--color-primary); transition: width .3s; }
+.day-progress em { font-style: normal; font-size: 12.5px; color: var(--color-muted-foreground); }
+
+/* -------------------------------------------------------------------------------------- the whole screen */
+.day-root.is-full { grid-template-columns: minmax(0, 1fr); }
+.day-root.is-full:not(:fullscreen) { position: fixed; inset: 0; z-index: 3000; }
+.day-root.is-full .day-side { display: none; }
+.day-root.is-full .day-strip-hint { display: none; }
+.day-fullcard { position: absolute; right: 70px; top: 14px; z-index: 600; display: flex; align-items: center; gap: 12px; padding: 10px 18px 10px 10px; border-radius: 12px; background: var(--color-card); box-shadow: 0 10px 30px rgba(0,0,0,.25); font-size: 20px; }
+
+@media (max-width: 1180px) {
+  .day-root { grid-template-columns: minmax(0, 1fr) 300px; }
+  .day-strip-hint { display: none; }
+  .day-ruler, .day-lanes { grid-template-columns: 112px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day-live { animation: none !important; }
+}
+
+/* ------------------------------------------------------------------------------------------- on a phone */
+.day-root.is-phone { display: flex; flex-direction: column; }
+.day-root.is-phone .day-main { flex: 0 0 57%; }
+.day-root.is-phone .day-stage { min-height: 0; }
+.day-root.is-phone .day-side { flex: 1 1 0; min-height: 0; border-left: 0; border-top: 1px solid var(--color-border); }
+.day-sign-compact { left: 11px; top: 11px; width: auto; padding: 8px 11px 9px; border-radius: 9px; box-shadow: 0 0 0 3px var(--day-sign), 0 8px 20px rgba(0,0,0,.28); }
+.day-sign-compact .day-sign-date { margin-bottom: 3px; font-size: 13px; }
+.day-sign-compact .day-sign-date button { width: 30px; height: 28px; }
+.day-sign-compact .day-sign-clock { font-size: 38px !important; }
+.day-sign-compact .day-sign-rows { display: flex; gap: 11px; margin-top: 6px !important; }
+.day-sign-compact .day-sign-rows > div { gap: 4px; padding: 0 !important; font-size: 15px !important; }
+.day-sign-compact .day-sign-rows dt { font-size: 0; gap: 0; }
+.day-sign-compact .day-sign-total { display: none; }
+.day-slider { flex: none; display: flex; align-items: center; gap: 9px; padding: 8px 11px; background: var(--color-card); border-top: 1px solid var(--color-border); }
+.day-slider .day-play { width: 44px; height: 44px; }
+.day-slider .day-chip { height: 36px; flex: none; }
+.day-slider-end { flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+.day-slider input { --at: 0%; flex: 1; min-width: 0; height: 32px; margin: 0; appearance: none; background: none; cursor: pointer; }
+.day-slider input::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--color-primary) var(--at), var(--color-border) var(--at)); }
+.day-slider input::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, var(--color-primary) var(--at), var(--color-border) var(--at)); }
+.day-slider input::-webkit-slider-thumb { appearance: none; width: 24px; height: 24px; margin-top: -8px; border-radius: 50%; background: var(--color-card); border: 6px solid var(--color-primary); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.day-slider input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--color-card); border: 6px solid var(--color-primary); }
+.day-trucks { display: grid; margin: 0 -6px; padding: 0; list-style: none; }
+.day-trucks li + li { border-top: 1px solid var(--color-border); }
+.day-trucks button { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; padding: 10px 6px 11px; text-align: left; }
+.day-trucks b, .day-trucks em { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.day-trucks b { font-weight: 650; font-size: 14.5px; line-height: 1.3; }
+.day-trucks em { font-style: normal; font-size: 13px; color: var(--color-muted-foreground); }
+.day-trucks-load { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground); }
+.day-mini { grid-column: 1 / -1; position: relative; height: 10px; margin-top: 3px; }
+.day-mini i { position: absolute; top: 4px; height: 2.5px; border-radius: 2px; }
+.day-mini u { position: absolute; top: 1px; width: 3px; height: 8.5px; margin-left: -1.5px; border-radius: 1.5px; box-shadow: 0 0 0 1px var(--color-card); }

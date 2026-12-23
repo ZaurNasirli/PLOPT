@@ -81,7 +81,7 @@ export const AnalyticsPanel: React.FC<AnalyticsPanelProps> = ({
           <Button 
             variant="ghost" 
             size="sm" 
-            className="text-destructive h-7 px-2 text-[10px] cursor-pointer" 
+            className="text-destructive h-7 px-2 text-[10px] whitespace-nowrap cursor-pointer"
             onClick={onClearAllRoutes}
           >
             {t('btnClearAllRoutes')}

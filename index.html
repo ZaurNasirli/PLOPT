@@ -7,49 +7,103 @@
     <meta name="description" content="Система оптимизации и управления логистическими маршрутами и заказами с интерактивной картой и экспортом в PDF" />
     <meta property="og:title" content="Planora" />
     <meta property="og:description" content="Система оптимизации и управления логистическими маршрутами и заказами с интерактивной картой и экспортом в PDF" />
+    <meta name="theme-color" content="#0B57A4" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <!-- The first screen, before the app itself has loaded. No styles on <body>: they would win over the design of the app -->
+    <style>
+      .boot { --ground: #0f172a; --ink: #f8fafc; --soft: #94a3b8;
+        position: fixed; inset: 0; z-index: 99999; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        padding: 24px; box-sizing: border-box; background: var(--ground); color: var(--ink);
+        font: 500 15px/1.45 "Overpass Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      html[data-boot="blue"] .boot { --ground: #0B57A4; --ink: #FFFFFF; --soft: #D3E3F4; }
+      html[data-boot="asphalt"] .boot { --ground: #14181C; --ink: #EDF1F4; --soft: #A5B1BB; }
+      /* the letter P is a road, its marking runs while the app loads (the same drawing: src/design/Logo.tsx, public/icon.svg) */
+      .boot-logo { width: 100px; height: 104px; fill: none; }
+      .boot-logo path { stroke: var(--ink); stroke-width: 12; stroke-linejoin: round; }
+      .boot-logo path + path { stroke: var(--ground); stroke-width: 2.1; stroke-dasharray: 5.6 3.8; animation: boot-road .55s linear infinite; }
+      @keyframes boot-road { to { stroke-dashoffset: -9.4; } }
+      @media (prefers-reduced-motion: reduce) { .boot-logo path + path { animation: none; } }
+      .boot-name { margin-top: 14px; font-size: 27px; font-weight: 800; letter-spacing: -.01em; line-height: 1.2; }
+      .boot-text { margin-top: 2px; color: var(--soft); }
+      .boot-card { width: 100%; max-width: 440px; box-sizing: border-box; padding: 26px; border-radius: 16px; background: #FFFFFF; color: #14191E; }
+      .boot-card h1 { margin: 0; font-size: 21px; line-height: 1.25; font-weight: 800; }
+      .boot-card p { margin: 8px 0 0; }
+      .boot-card code { display: block; margin-top: 12px; color: #505C67; font: 12.5px/1.4 ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+      .boot-card button { font: inherit; font-weight: 700; cursor: pointer; border: 0; border-radius: 10px; }
+      .boot-card button:focus-visible { outline: 3px solid #FFC91F; outline-offset: 2px; }
+      .boot-again { margin-top: 20px; padding: 11px 18px; background: #0B57A4; color: #FFFFFF; }
+      .boot-card .boot-erase { display: block; margin-top: 16px; padding: 0; background: none; color: #505C67; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+    </style>
+    <script>
+      // the look of the first screen follows the saved design; the older designs keep the dark screen they had
+      (function () {
+        var look = 'blue';
+        try {
+          var design = localStorage.getItem('app_design');
+          var used = design || localStorage.getItem('app_theme');
+          if (used && !localStorage.getItem('app_look_moved')) look = 'navy';
+          else if (design && design !== 'magistral') look = 'navy';
+          else if (localStorage.getItem('app_theme') === 'dark') look = 'asphalt';
+        } catch (e) { /* storage unavailable */ }
+        document.documentElement.setAttribute('data-boot', look);
+      })();
+    </script>
   </head>
-  <body style="margin:0;background-color:#0f172a;color:#f8fafc;font-family:system-ui,-apple-system,sans-serif;">
+  <body>
     <div id="root">
-      <div id="app-boot-loader" style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;">
-        <div style="text-align:center;max-width:420px;">
-          <div style="font-size:18px;font-weight:700;letter-spacing:0.04em;color:#f8fafc;margin-bottom:8px;">Planora</div>
-          <div id="app-boot-status" style="font-size:13px;color:#94a3b8;">Загрузка системы логистики...</div>
-        </div>
+      <div id="app-boot-loader" class="boot">
+        <svg class="boot-logo" viewBox="12 10 43 44.6" aria-hidden="true"><path d="M21 54V16h14.6a10.4 10.4 0 0 1 0 20.8H21" /><path d="M21 54V16h14.6a10.4 10.4 0 0 1 0 20.8H29" /><circle cx="50" cy="49.6" r="5" fill="#FFC91F" /></svg>
+        <div class="boot-name">Planora</div>
+        <div id="app-boot-status" class="boot-text"></div>
       </div>
     </div>
     <script>
       (function () {
         window.__APP_MOUNTED__ = false;
-        function showBootError(msg) {
-          if (window.__APP_MOUNTED__) return;
-          var root = document.getElementById('root');
-          if (!root) return;
-          root.innerHTML =
-            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0f172a;color:#f8fafc;padding:24px;box-sizing:border-box;font-family:system-ui,-apple-system,sans-serif;">' +
-              '<div style="max-width:440px;width:100%;background:#1e293b;border:1px solid #334155;border-radius:16px;padding:24px;box-shadow:0 10px 25px rgba(0,0,0,0.4);">' +
-                '<h2 style="margin:0 0 12px 0;font-size:16px;font-weight:700;color:#ffffff;">Ошибка запуска приложения</h2>' +
-                '<pre style="margin:0 0 16px 0;padding:12px;background:#090d16;border-radius:8px;font-size:11px;color:#cbd5e1;white-space:pre-wrap;word-break:break-word;overflow-x:auto;">' +
-                  String(msg || 'Не удалось инициализировать клиентский модуль') +
-                '</pre>' +
-                '<div style="display:flex;gap:10px;">' +
-                  '<button onclick="window.location.reload()" style="flex:1;padding:10px 14px;border:none;border-radius:10px;background:#2563eb;color:#ffffff;font-size:12px;font-weight:700;cursor:pointer;">Перезагрузить</button>' +
-                  '<button onclick="try{localStorage.clear();sessionStorage.clear();}catch(e){}window.location.reload();" style="flex:1;padding:10px 14px;border:1px solid #475569;border-radius:10px;background:#334155;color:#e2e8f0;font-size:12px;font-weight:700;cursor:pointer;">Сбросить кэш</button>' +
-                '</div>' +
-              '</div>' +
-            '</div>';
+        var words = {
+          ru: ['Открываем план', 'Приложение не открылось', 'Ваш план сохранён в этом браузере. Откройте приложение ещё раз.', 'Открыть ещё раз', 'Стереть данные и начать заново', 'Заказы, маршруты и настройки в этом браузере удалятся, вернуть их нельзя. Стереть?'],
+          az: ['Plan açılır', 'Tətbiq açılmadı', 'Planınız bu brauzerdə saxlanıb. Tətbiqi yenidən açın.', 'Yenidən aç', 'Məlumatları sil və yenidən başla', 'Bu brauzerdəki sifarişlər, marşrutlar və parametrlər silinəcək, onları qaytarmaq olmayacaq. Silinsin?'],
+          tr: ['Plan açılıyor', 'Uygulama açılmadı', 'Planınız bu tarayıcıda kayıtlı. Uygulamayı yeniden açın.', 'Yeniden aç', 'Verileri sil ve baştan başla', 'Bu tarayıcıdaki siparişler, rotalar ve ayarlar silinecek, geri alınamaz. Silinsin mi?'],
+          en: ['Opening the plan', 'The app did not open', 'Your plan is saved in this browser. Open the app again.', 'Open it again', 'Erase the data and start over', 'Orders, routes and settings in this browser will be erased and cannot be brought back. Erase them?']
+        };
+        var lang = 'ru';
+        try { lang = localStorage.getItem('app_language') || 'ru'; } catch (e) { /* storage unavailable */ }
+        var w = words[lang] || words.ru;
+        document.documentElement.lang = words[lang] ? lang : 'ru';
+        document.getElementById('app-boot-status').textContent = w[0];
+
+        function el(tag, cls, text) {
+          var e = document.createElement(tag);
+          if (cls) e.className = cls;
+          if (text) e.textContent = text;
+          return e;
         }
+        // also called by the app when the whole of it fails (src/main.tsx)
+        window.__bootError = function (msg) {
+          if (document.getElementById('app-boot-error')) return;
+          var ground = el('div', 'boot'); ground.id = 'app-boot-error';
+          var card = el('div', 'boot-card'); card.setAttribute('role', 'alert');
+          var again = el('button', 'boot-again', w[3]); again.type = 'button';
+          var erase = el('button', 'boot-erase', w[4]); erase.type = 'button';
+          again.onclick = function () { window.location.reload(); };
+          erase.onclick = function () {
+            if (!window.confirm(w[5])) return;
+            try { localStorage.clear(); sessionStorage.clear(); } catch (e) { /* storage unavailable */ }
+            window.location.reload();
+          };
+          [el('h1', '', w[1]), el('p', '', w[2]), msg ? el('code', '', String(msg)) : null, again, erase]
+            .forEach(function (x) { if (x) card.appendChild(x); });
+          ground.appendChild(card);
+          document.body.appendChild(ground);
+          again.focus();
+        };
         window.addEventListener('error', function (event) {
-          if (!window.__APP_MOUNTED__) {
-            var detail = (event && (event.message || (event.error && event.error.message))) || 'Ошибка загрузки скрипта';
-            showBootError(detail);
-          }
+          if (!window.__APP_MOUNTED__) window.__bootError(event && (event.message || (event.error && event.error.message)));
         }, true);
         window.addEventListener('unhandledrejection', function (event) {
-          if (!window.__APP_MOUNTED__) {
-            var reason = event && event.reason;
-            var detail = (reason && (reason.message || String(reason))) || 'Необработанная ошибка инициализации';
-            showBootError(detail);
-          }
+          if (!window.__APP_MOUNTED__) window.__bootError(event && event.reason && (event.reason.message || String(event.reason)));
         });
       })();
     </script>

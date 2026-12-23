@@ -2,7 +2,8 @@ import React from 'react';
 import { RouteInsight, RouteStatus, statusIcon, statusTone } from '../../services/routeInsights';
 import { useTranslation } from '../../i18n/I18nContext';
 import { cn } from '../../lib/utils';
-import { useDesign } from '../../design/design';
+import { hasRail, useDesign } from '../../design/design';
+import { inkOnColor } from '../../lib/color';
 
 export type RouteListSort = 'num' | 'km' | 'load' | 'low';
 export type RouteListFilter = 'all' | 'attention';
@@ -52,15 +53,8 @@ export const StatusPill: React.FC<{ status: RouteStatus; className?: string }> =
   );
 };
 
-/** Dark or light text, whichever reads better on the route colour */
-export function inkOn(hex: string, darkInk = '#16212A'): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
-  if (!m) return darkInk;
-  const n = parseInt(m[1], 16);
-  const lin = (c: number) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return L > 0.22 ? darkInk : '#FFFFFF';
-}
+/** Dark or light text, whichever reads better on the route colour (route colours are hsl(…) strings) */
+export const inkOn = inkOnColor;
 
 /** Short label for the route badge: the number at the end of its name, otherwise its place in the list */
 export function routeBadge(name: string, fallback: number): string {
@@ -80,7 +74,7 @@ export const LoadBar: React.FC<{ pct: number | null; status?: RouteStatus; class
   if (pct === null) return <span className={cn('text-[12px] text-muted-foreground', className)}>—</span>;
   const state = status ?? (pct > 103 ? 'over' : pct < 45 ? 'low' : 'ok');
   // «Каспий» and «Ведомость» paint a normal load in their accent; the classic look and «Ночная смена» keep green
-  const tokens = design === 'caspian' || design === 'vedomost';
+  const tokens = hasRail(design) || design === 'vedomost';
   const color = state === 'over'
     ? (tokens ? 'bg-destructive' : 'bg-rose-500')
     : state === 'low'

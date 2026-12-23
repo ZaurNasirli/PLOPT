@@ -180,6 +180,71 @@ html.dark[data-design="caspian"] {
   --color-warning: #F0A63A;
 }
 
+/* «Магистраль»: the colours of road signs. Sign blue, traffic yellow only for what needs a hand, concrete and asphalt
+ * for the ground, Overpass (drawn after the letters of highway signs) */
+html[data-design="magistral"] {
+  --font-sans: "Overpass Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display: var(--font-sans);
+  --color-nav: #0B57A4;
+  --color-nav-foreground: #FFFFFF;
+  --color-nav-muted: #D3E3F4;
+  --color-nav-active: #FFFFFF;
+  --sign-yellow: #FFC91F;
+}
+html:not(.dark)[data-design="magistral"] {
+  --color-background: #E6EAED;
+  --color-foreground: #14191E;
+  --color-card: #FFFFFF;
+  --color-card-foreground: #14191E;
+  --color-popover: #FFFFFF;
+  --color-popover-foreground: #14191E;
+  --color-primary: #0B57A4;
+  --color-primary-foreground: #FFFFFF;
+  --color-secondary: #EDF1F4;
+  --color-secondary-foreground: #14191E;
+  --color-muted: #EDF1F4;
+  --color-muted-foreground: #505C67;
+  --color-accent: #DDEAF7;
+  --color-accent-foreground: #0A4380;
+  --color-destructive: #BE1622;
+  --color-destructive-foreground: #FFFFFF;
+  --color-border: #D0D8DE;
+  --color-input: #C6D0D7;
+  --color-ring: #0B57A4;
+  --color-warning: #8A5B00;
+}
+html.dark[data-design="magistral"] {
+  --color-background: #14181C;
+  --color-foreground: #EDF1F4;
+  --color-card: #1C2227;
+  --color-card-foreground: #EDF1F4;
+  --color-popover: #222930;
+  --color-popover-foreground: #EDF1F4;
+  --color-primary: #6DB1F5;
+  --color-primary-foreground: #07182A;
+  --color-secondary: #272E35;
+  --color-secondary-foreground: #EDF1F4;
+  --color-muted: #272E35;
+  --color-muted-foreground: #A5B1BB;
+  --color-accent: #173A5E;
+  --color-accent-foreground: #CFE4FA;
+  --color-destructive: #F2655F;
+  --color-destructive-foreground: #2A0606;
+  --color-border: #343D46;
+  --color-input: #3B454F;
+  --color-ring: #6DB1F5;
+  --color-warning: #FFC91F;
+  --color-nav: #0A4A8C;
+}
+/* a plate of a road sign: blue ground, a white line along the edge */
+.sign-plate {
+  background: var(--color-nav);
+  color: var(--color-nav-foreground);
+  border: 2px solid #FFFFFF;
+  border-radius: 9px;
+  box-shadow: 0 0 0 3px var(--color-nav);
+}
+
 /* «Ведомость»: a printed report, white paper, one garnet accent, Golos Text + Unbounded headings */
 html[data-design="vedomost"] {
   --font-sans: "Golos Text Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
@@ -242,6 +307,10 @@ html.dark[data-design="vedomost"] {
   html {
     font-size: 85%; /* 15% reduction of typography scale across the entire app */
   }
+  /* a phone is held in the hand: normal text and finger-sized buttons, also in the windows of the planner */
+  @media (max-width: 767px) {
+    html { font-size: 100%; }
+  }
   html, body, #root {
     height: 100%;
     height: 100dvh;
@@ -260,6 +329,7 @@ html.dark[data-design="vedomost"] {
     box-sizing: border-box;
   }
   body {
+    font-family: var(--font-sans);
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-size: 0.85rem;
@@ -355,3 +425,47 @@ html.dark[data-design="vedomost"] {
 .safe-area-pt {
   padding-top: max(0.25rem, env(safe-area-inset-top, 0px));
 }
+
+/* Route numbers in the colour of the route (day page, driver sheets, quick search) */
+.day-shield {
+  display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; padding: 0 5px; border-radius: 6px;
+  font-weight: 800; font-size: 12.5px; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.day-shield-s { min-width: 20px; height: 19px; padding: 0 4px; font-size: 11px; border-radius: 5px; }
+.day-shield-l { min-width: 40px; height: 40px; padding: 0 8px; font-size: 20px; border-radius: 9px; }
+
+/* the module rail on low screens (small laptops): the tools keep their icons, the names go */
+@media (max-height: 790px) {
+  .rail-tools .rail-name { display: none; }
+  .rail-tools button { padding-block: 7px; }
+}
+/* on the blue rail the state of the cloud is a white sign, a problem is a yellow one */
+.rail-tools-sign > div:first-child > button { background: transparent; border-color: transparent; }
+.rail-tools-sign > div:first-child > button:hover { background: rgba(255, 255, 255, .15); }
+.rail-tools-sign > div:first-child > button svg { color: #FFFFFF; width: 19px; height: 19px; }
+.rail-tools-sign > div:first-child > button svg.text-destructive { color: var(--sign-yellow); }
+/* the cards and labels on the maps are set in the same letters as the rest */
+html[data-design="magistral"] .leaflet-container { font-family: inherit; }
+/* «Магистраль» at night: the map of Yol gets the same dark ground as the map of the day */
+html.dark[data-design="magistral"] .map-night .leaflet-container { background: #1B1F23; }
+html.dark[data-design="magistral"] .map-night .leaflet-tile { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.86) saturate(.35); }
+html.dark[data-design="magistral"] .map-night .leaflet-control-attribution { background: rgba(20, 24, 28, .8) !important; color: #A5B1BB !important; }
+html.dark[data-design="magistral"] .map-night .leaflet-control-attribution a { color: #CFE4FA !important; }
+
+/* «Магистраль»: a road sign has no small print. The older windows of the planner were written in 9–11 px capitals;
+   here nothing is smaller than 11.5 px and labels are ordinary words. */
+@media (min-width: 768px) {
+  html[data-design="magistral"] { --text-xs: 12.5px; --text-sm: 13.5px; --text-base: 15px; --text-lg: 17.5px; }
+}
+html[data-design="magistral"] :is(.text-\[8px\], .text-\[8\.5px\], .text-\[9px\], .text-\[9\.5px\]) { font-size: 11.5px; }
+html[data-design="magistral"] :is(.text-\[10px\], .text-\[10\.5px\]) { font-size: 12px; }
+html[data-design="magistral"] :is(.text-\[11px\], .text-\[11\.5px\]) { font-size: 12.5px; }
+html[data-design="magistral"] .uppercase { text-transform: none; }
+html[data-design="magistral"] :is(.tracking-wide, .tracking-wider, .tracking-widest) { letter-spacing: 0; }
+
+/* A calculation in progress: a truck drives along the road; the part behind it is done */
+.road-progress { position: relative; height: 34px; border-radius: 9px; overflow: hidden; background: #3A4148; }
+.road-progress::before { content: ""; position: absolute; inset: 16px 10px auto; height: 2px; background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .75) 0 14px, transparent 14px 26px); }
+.road-progress > i { position: absolute; inset: 0 auto 0 0; background: var(--color-primary); opacity: .92; transition: width .4s ease-out; }
+.road-progress > span { position: absolute; top: 0; width: 34px; height: 34px; display: grid; place-items: center; color: var(--color-primary-foreground); background: var(--color-primary); border-radius: 9px; transition: left .4s ease-out; }
+html.dark .road-progress { background: #0C0F12; }

@@ -4,11 +4,11 @@ Yol bir gün üçün sifarişləri reyslərə bölür: hansı maşın hansı ma�
 
 ## 1. Sifarişləri yükləmək
 
-1. Yuxarı paneldə **yükləmə** düyməsini (ox yuxarı) basın və Excel faylını seçin.
+1. Yuxarı paneldə **Excel İdxal** düyməsini basın və Excel faylını seçin.
 2. Sütunların adları tanınarsa, sifarişlər dərhal yüklənir. Tanınmazsa, uyğunlaşdırma pəncərəsi açılır: hər sahə üçün faylın sütununu seçin.
-3. Nümunə fayl lazımdırsa, **Excel şablonu** düyməsini basın.
+3. Nümunə fayl lazımdırsa, **Excel İdxal** düyməsinin yanındakı vərəq nişanını basın: şablon endirilir.
 
-Faylın əsas sütunları:
+Faylın əsas sütunları (şablonda onlar rus dilindədir):
 
 - **номер заказа** — sifariş nömrəsi;
 - **название магазина**, **код** — mağazanın adı və kodu;
@@ -62,37 +62,47 @@ Vacib məqamlar:
 
 1. **Marşrutlaşdırıcı** düyməsini (yuxarıda, ayarlar nişanı) basın.
 2. **Ümumi parametrlər** bölməsində limitləri yazın: maşının həcmi və çəkisi, reysdə mağaza və region sayı, reys və kilometr qiyməti, dayanma vaxtı.
-   - **Допустимый перегруз машины** (icazə verilən artıq yük) — reys maşının tutumunu neçə faiz keçə bilər (çəki, həcm, sətir). Standart 3 %. Bütün marşrutlaşdırıcılar və yoxlamalar bu rəqəmi istifadə edir; 0 yazsanız, heç bir artıq yükə icazə yoxdur.
-   - **Делить крупные заказы на части** (böyük sifarişləri hissələrə böl) — sifariş ən böyük uyğun maşından böyükdürsə, marşrutlaşdırmadan əvvəl hissələrə bölünür. Məsələn, 25 m³ sifariş, maşınlar 10 m³ → 10 + 10 + 5. Hissələr ayrı reyslərə düşə bilər, mağaza kartında «часть 1/3» kimi işarələnir, Excel ixracında «Часть заказа» sütunu var. Qalıq icazə verilən artıq yükə sığırsa (məsələn, 10 m³ maşına 10,2 m³), sifariş bölünmür.
+   - **Maşının icazəli artıq yükü** — reys maşının tutumunu neçə faiz keçə bilər (çəki, həcm, sətir). Standart 3 %. Bütün üsullar və yoxlamalar bu rəqəmi istifadə edir; 0 yazsanız, heç bir artıq yükə icazə yoxdur.
+   - **Böyük sifarişləri hissələrə böl** — sifariş ən böyük uyğun maşından böyükdürsə, marşrutlaşdırmadan əvvəl hissələrə bölünür. Məsələn, 25 m³ sifariş, maşınlar 10 m³ → 10 + 10 + 5. Hissələr ayrı reyslərə düşə bilər, mağaza kartında «hissə 1/3» kimi işarələnir, Excel ixracında «Часть заказа» sütunu var. Qalıq icazə verilən artıq yükə sığırsa (məsələn, 10 m³ maşına 10,2 m³), sifariş bölünmür.
 3. **Nəqliyyat tipləri** bölməsində maşın tiplərini və hər tipdən neçə maşın olduğunu yazın.
-4. **Alqoritmlər** bölməsində alqoritmi seçin. Yuxarıda ayrıca blokda üç **əsas marşrutlaşdırıcı** var: **SISR** (adətən ən yaxşı), **HGS** («Качество» rejimi üçün) və **SMART**. Onlar daşımaları və reys boyu yükü dəqiq hesablayır. Digər alqoritmlər aşağıdakı siyahıdadır. Rejim: «Быстрый» (sürətli), «Баланс» (balans), «Качество» (keyfiyyət).
-5. **Marşrutlaşdırmanı işə sal** düyməsini basın. Nəticə pəncərəsində yürüşü, qiyməti və maşın sayını əvvəlki planla müqayisə edin, sonra **Принять оптимизацию** (qəbul et) və ya **Вернуть как было** (geri qaytar) düyməsini basın.
+4. **Hesablama üsulunu** seçin. Üç əsas üsul ayrıca göstərilib: **SISR** (adətən ən yaxşı), **HGS** («Keyfiyyət» üçün) və **SMART**. Onlar daşımaları və reys boyu yükü dəqiq hesablayır. Digər üsullar altdakı siyahıdadır.
+   - **Üsullar nə ilə fərqlənir** — hər üsulun necə işlədiyi və nə vaxt uyğun olduğu.
+   - **Ən yaxşı planı nə qədər axtarmalı** — «Sürətli», «Balans» və ya «Keyfiyyət».
+   - **Testdə yoxla** — seçilmiş üsul və SMART eyni sınaq sifarişlərini hesablayır, rəqəmlər yan-yana görünür. Planınız dəyişmir.
+5. **Marşrutlaşdırmanı başlat** düyməsini basın. Hesablama gedərkən onu ləğv etsəniz, əvvəlki plan yerində qalır.
+6. Nəticə pəncərəsi yeni planın əvvəlkindən neçə manat ucuz və ya baha olduğunu yazır. Cədvəldə xərc, yol, maşınlar, yüklənmə və sifarişlər yan-yanadır. **Yeni planı saxla** və ya **Əvvəlki planı qaytar** düyməsini basın.
 
-Əlavə məhdudiyyətlər (marşrutlaşdırıcıda):
+Marşrutlaşdırıcının digər düymələri:
 
-- **Must Stay Together** — bu sifarişlər bir reysdə getməlidir;
-- **Avoid Together** — bu iki sifariş bir reysdə getməməlidir;
-- **kilid** — mağazanı və ya bütün reysi kilidləsəniz, yenidən hesablamada dəyişmir.
+- **Neçə maşın daha sərfəlidir** — proqram az və çox maşınla bir neçə variantı hesablayır və xərclərini müqayisə edir.
+- **Mağazalar üçün qaydalar**:
+  - **Birlikdə** — bu mağazalar eyni maşında gedir;
+  - **Ayrı** — bu iki mağaza eyni maşına düşmür;
+  - **Bərkidilib** — mağaza öz maşınında qalır, sabitlənmiş marşrut isə yenidən hesablamada dəyişmir.
 
 ## 4. Reysləri yoxlamaq və dəyişmək
 
-- Sol paneldə **Marşrutlar** bölməsində reysin üzərinə basın: təfərrüat pəncərəsində mağazalar sıra ilə, hər addımın kilometri, yük, qiymət və yoxlama (audit) görünür.
+- Sol paneldə **Marşrutlar** bölməsində reysin üzərinə basın: təfərrüat pəncərəsində mağazalar sıra ilə, hər addımın kilometri, yük, qiymət və yoxlama görünür.
 - Oxlarla mağazanın sırasını dəyişin, siyahıdan başqa reysə keçirin.
 - Xəritədə reysin xəttinin üzərinə gətirin və ya basın: digər reyslər solğunlaşır.
-- **Geri al** düyməsi son dəyişikliyi ləğv edir. **Fəaliyyət tarixçəsi** bölməsində əvvəlki vəziyyətə qayıtmaq olar.
+- Xəritədə mağazanın nişanını sağ düymə ilə basın: mağazanın kartı açılır. **Esc** və ya boş yerə basmaq onu bağlayır.
+- Silmədən, köçürmədən və ya fayl yükləmədən sonra aşağıda qısa mesaj çıxır. Oradakı **Geri al** düyməsi dəyişikliyi dərhal qaytarır. **Ctrl+Z** də son əməliyyatı ləğv edir.
+- **Əməliyyat tarixçəsi** bölməsində hər addım yazılır. **Nə dəyişib** planı əvvəl və sonra göstərir, **Bundan əvvəlki planı qaytar** onu geri qaytarır.
+- **Marşrutların yoxlanması** — çəki, həcm, təkrar sifarişlər və yol üzrə bütün qeydlər bir pəncərədə.
 - **Ssenarilər** — planı adla saxlayın və sonra müqayisə edin.
 
 ## 5. Xəritə alətləri
 
-- **Maneələr (bağlı yollar)** — nöqtə, küçə və ya zona kimi bağlı yol əlavə edin. Marşrutlaşdırıcı onu dolanır: SISR, HGS və SMART mağazaları reyslərə bölərkən dolama yolun məsafəsini nəzərə alır, reysin xətti və kilometri isə hər alqoritmdə dolama yolla hesablanır. Əsas xəritə serveri (Valhalla) işləmirsə, dolama yol OSRM serveri ilə tapılır; heç bir server əlçatan deyilsə, məsafə təxmini artırılır. Dolama yol tapılmayan reys «blocked» kimi işarələnir.
+- **Maneələr (bağlı yollar)** — nöqtə, küçə və ya zona kimi bağlı yol əlavə edin. Marşrutlaşdırıcı onu dolanır: SISR, HGS və SMART mağazaları reyslərə bölərkən dolama yolun məsafəsini nəzərə alır, reysin xətti və kilometri isə hər alqoritmdə dolama yolla hesablanır. Əsas xəritə serveri (Valhalla) işləmirsə, dolama yol OSRM serveri ilə tapılır; heç bir server əlçatan deyilsə, məsafə təxmini artırılır. Dolama yol tapılmayan reys «Maneədən keçir» kimi işarələnir.
 - **Küçələr** — küçələri rənglə işarələyin və onların mağazalarını seçin.
 - **Analitika** — reyslərin yükü, yürüşü və regionları üzrə xülasə.
 
 ## 6. Nəticəni ixrac etmək
 
-- **Экспорт маршрутов (.xlsx)** — reyslərin xülasəsi və hər dayanacaq sıra ilə. «Тип остановки» sütunu adi çatdırılmanı, daşımanın götürməsini və çatdırılmasını göstərir.
-- PDF — sürücü üçün reys vərəqi; daşıma nöqtələri ayrıca qeyd olunur.
+- **Marşrutların ixracı** — Excel faylı: reyslərin xülasəsi və hər dayanacaq sıra ilə. «Тип остановки» sütunu adi çatdırılmanı, daşımanın götürməsini və çatdırılmasını göstərir.
+- **Sürücü vərəqləri** — hər reys üçün A4 səhifə, QR kod və WhatsApp ilə. Ətraflı: **Gün** təlimatı.
+- PDF — reyslərin hesabatı; daşıma nöqtələri ayrıca qeyd olunur.
 
 ## 7. Məlumatların saxlanması
 
-Məlumatlar avtomatik saxlanılır. Bulud aktivdirsə (yaşıl bulud nişanı), eyni linki açan hər cihaz eyni məlumatları görür.
+Məlumatlar hər dəyişiklikdən sonra özü saxlanılır. Bulud aktivdirsə (yaşıl bulud nişanı), eyni linki açan hər cihaz eyni məlumatları görür.

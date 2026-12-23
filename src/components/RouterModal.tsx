@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Play, Plus, Sliders, Truck, Zap, Scale, Target, Clock, BarChart2, Sparkles } from 'lucide-react';
 import { TruckType } from '../types';
@@ -98,18 +98,28 @@ export const RouterModal: React.FC<RouterModalProps> = ({
   const [activeTab, setActiveTab] = useState<'limits' | 'trucks'>('limits');
   const [isBenchmarkOpen, setIsBenchmarkOpen] = useState(false);
 
+  // Escape closes the window, unless another one is open over it
+  useEffect(() => {
+    if (!isOpen || isBenchmarkOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('[role="dialog"][aria-modal="true"]:not([data-window="router"])')) onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, isBenchmarkOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
     <>
       <AnimatePresence>
-        <div key="router-modal-backdrop" className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div key="router-modal-backdrop" role="dialog" aria-modal="true" aria-label={t('routerTitle')} data-window="router" className="fixed inset-0 z-[2900] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
           <motion.div
           initial={{ scale: 0.95, opacity: 0, y: 10 }}
           animate={{ scale: 1, opacity: 1, y: 0 }}
           exit={{ scale: 0.95, opacity: 0, y: 10 }}
           transition={{ duration: 0.2 }}
-          className="bg-card border shadow-2xl rounded-2xl w-full max-w-4xl overflow-hidden flex flex-col max-h-[90vh]"
+          className="bg-card border shadow-2xl rounded-2xl w-full max-w-[1040px] overflow-hidden flex flex-col max-h-[90vh]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
@@ -281,14 +291,14 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         })}
                         className="rounded border-input text-primary focus:ring-primary h-4 w-4"
                       />
-                      <span>Экономическая модель затрат (Cost Model)</span>
+                      <span>{t('rmCost')}</span>
                     </label>
                   </div>
 
                   {routingLimits.costModel?.enabled ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 p-3.5 rounded-xl border border-primary/20 bg-primary/5">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">Топливо (AZN / км)</label>
+                        <label className="text-[11px] font-medium text-muted-foreground">{t('rmFuel')}</label>
                         <Input
                           type="number"
                           step="0.05"
@@ -301,7 +311,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">Водитель (AZN / час)</label>
+                        <label className="text-[11px] font-medium text-muted-foreground">{t('rmDriver')}</label>
                         <Input
                           type="number"
                           step="0.5"
@@ -314,7 +324,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">Фикс авто (AZN / рейс)</label>
+                        <label className="text-[11px] font-medium text-muted-foreground">{t('rmTruck')}</label>
                         <Input
                           type="number"
                           step="1"
@@ -327,7 +337,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-medium text-muted-foreground">Платные дороги (AZN)</label>
+                        <label className="text-[11px] font-medium text-muted-foreground">{t('rmToll')}</label>
                         <Input
                           type="number"
                           step="0.5"
@@ -394,30 +404,27 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                     {(selectedAlgorithm === 'smart_logistics' || selectedAlgorithm === 'sisr' || selectedAlgorithm === 'hgs') && (
                       <div className="p-3 rounded-xl border border-primary/20 bg-primary/5 space-y-2.5 animate-in fade-in duration-150">
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5">
-                            <span>{selectedAlgorithm === 'sisr' ? '✂️ Режим SISR:' : selectedAlgorithm === 'hgs' ? '🧬 Режим HGS:' : '🧠 Режим Hybrid VRP:'}</span>
-                          </span>
+                          <span className="text-sm font-semibold text-foreground">{t('rmMode')}</span>
                           <button
                             type="button"
                             onClick={() => setIsBenchmarkOpen(true)}
-                            className="text-[10px] text-primary hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                            className="text-[13px] text-primary hover:underline font-medium cursor-pointer"
                           >
-                            <BarChart2 size={12} />
-                            <span>Тест Benchmark</span>
+                            {t('rmBench')}
                           </button>
                         </div>
 
                         {/* Fast / Balanced / Quality segmented selector */}
                         <div className="grid grid-cols-3 gap-1.5 p-1 bg-background/80 rounded-lg border">
                           {(selectedAlgorithm === 'smart_logistics' ? [
-                            { id: 'fast' as const, label: '⚡ Быстрый', desc: '1–2 старта, 2-Opt' },
-                            { id: 'balanced' as const, label: '⚖️ Баланс', desc: '6 стартов, Or-Opt, 2-Opt*' },
-                            { id: 'quality' as const, label: '🎯 Качество', desc: '14 стартов, ILS, 3-Opt' },
+                            { id: 'fast' as const, label: t('rmFast'), desc: t('rmTries', { n: '1–2' }) },
+                            { id: 'balanced' as const, label: t('rmBalanced'), desc: t('rmTries', { n: 6 }) },
+                            { id: 'quality' as const, label: t('rmQuality'), desc: t('rmTries', { n: 14 }) },
                           ] : [
                             // the new routers search for the whole time budget of the mode
-                            { id: 'fast' as const, label: '⚡ Быстрый', desc: '≈ 2–6 с' },
-                            { id: 'balanced' as const, label: '⚖️ Баланс', desc: '≈ 4–15 с' },
-                            { id: 'quality' as const, label: '🎯 Качество', desc: '≈ 10–40 с' },
+                            { id: 'fast' as const, label: t('rmFast'), desc: t('rmSeconds', { n: '2–6' }) },
+                            { id: 'balanced' as const, label: t('rmBalanced'), desc: t('rmSeconds', { n: '4–15' }) },
+                            { id: 'quality' as const, label: t('rmQuality'), desc: t('rmSeconds', { n: '10–40' }) },
                           ]).map((mode, mIdx) => (
                             <button
                               key={`opt-mode-${mode.id}-${mIdx}`}
@@ -440,7 +447,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         {/* Service time at each stop */}
                         <div className="flex items-center justify-between pt-1 border-t border-primary/10 text-[11px]">
                           <span className="text-muted-foreground flex items-center gap-1">
-                            <Clock size={12} /> Время обслуживания точки:
+                            <Clock size={12} /> {t('rmService')}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <Input
@@ -449,7 +456,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                               onChange={(e) => setRoutingLimits({ ...routingLimits, serviceTimeMinutes: Math.max(1, Number(e.target.value)) })}
                               className="h-6 w-14 text-xs text-center font-bold p-0.5"
                             />
-                            <span className="text-[10px] text-muted-foreground">мин</span>
+                            <span className="text-[13px] text-muted-foreground">{t('unitMinShort')}</span>
                           </div>
                         </div>
                       </div>
@@ -461,7 +468,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                           <span className="text-[11px] font-bold text-foreground flex items-center gap-1.5">
                             <Sparkles size={14} className="text-indigo-500 animate-pulse" />
                             <span className="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent font-extrabold">
-                              Режим ИИ (Gemini Neural Router)
+                              {t('rmAiTitle')}
                             </span>
                           </span>
                           <span className="text-[10px] font-bold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 px-2 py-0.5 rounded-full border border-indigo-500/20">
@@ -470,19 +477,19 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         </div>
 
                         <p className="text-[11px] text-muted-foreground leading-relaxed">
-                          Нейросетевая оптимизация маршрутов: ИИ анализирует топологию Баку, дорожные коридоры, плотность точек, временные окна и лимиты транспорта. Формирует естественные маршруты опытного логиста и объясняет стратегию каждого рейса.
+                          {t('rmAiLead')}
                         </p>
 
                         {/* Custom Dispatcher Prompt */}
                         <div className="space-y-1.5 pt-1 border-t border-indigo-500/15">
                           <label className="text-[10px] font-bold text-foreground flex items-center justify-between">
-                            <span>💬 Дополнительные пожелания для ИИ (промпт):</span>
-                            <span className="text-[9px] text-indigo-600 font-medium">Опционально</span>
+                            <span>{t('rmAiAsk')}</span>
+                            <span className="text-[9px] text-indigo-600 font-medium">{t('rmAiOptional')}</span>
                           </label>
                           <textarea
                             value={routingLimits.aiStrategyPrompt || ''}
                             onChange={(e) => setRoutingLimits({ ...routingLimits, aiStrategyPrompt: e.target.value })}
-                            placeholder="Например: Сначала обслужить центр (Сабаил и Ясамал), тяжелые заказы отдать на большой фургон, избегать рейсов через узкие улицы..."
+                            placeholder={t('rmAiHint')}
                             rows={2}
                             className="w-full text-xs p-2 rounded-lg border border-indigo-500/25 bg-background focus:ring-1 focus:ring-indigo-500 focus:border-indigo-500 resize-none transition-colors"
                           />
@@ -491,7 +498,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                         {/* Service time at each stop */}
                         <div className="flex items-center justify-between pt-1 border-t border-indigo-500/15 text-[11px]">
                           <span className="text-muted-foreground flex items-center gap-1">
-                            <Clock size={12} /> Время обслуживания точки:
+                            <Clock size={12} /> {t('rmService')}
                           </span>
                           <div className="flex items-center gap-1.5">
                             <Input
@@ -500,7 +507,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                               onChange={(e) => setRoutingLimits({ ...routingLimits, serviceTimeMinutes: Math.max(1, Number(e.target.value)) })}
                               className="h-6 w-14 text-xs text-center font-bold p-0.5"
                             />
-                            <span className="text-[10px] text-muted-foreground">мин</span>
+                            <span className="text-[13px] text-muted-foreground">{t('unitMinShort')}</span>
                           </div>
                         </div>
                       </div>
@@ -545,7 +552,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                           }}
                           className="py-1.5 px-2 rounded-xl border border-primary/30 bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                         >
-                          <span>🔮 What-If</span>
+                          <span>{t('wiTitle')}</span>
                         </button>
                       )}
                       {onOpenConstraints && (
@@ -557,7 +564,7 @@ export const RouterModal: React.FC<RouterModalProps> = ({
                           }}
                           className="py-1.5 px-2 rounded-xl border border-muted-foreground/30 bg-muted/40 hover:bg-muted text-foreground text-[11px] font-bold flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-2xs"
                         >
-                          <span>🛡️ Связки</span>
+                          <span>{t('cnTitle')}</span>
                         </button>
                       )}
                     </div>
@@ -681,12 +688,12 @@ export const RouterModal: React.FC<RouterModalProps> = ({
 
           {/* Footer Action Bar */}
           <div className="p-4 border-t bg-muted/20 flex items-center justify-between gap-4">
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2 min-w-0">
               <span className="text-[11px] text-muted-foreground font-medium">{t('activeFleet')}:</span>
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5 min-w-0">
                 {routingLimits.truckTypes.slice(0, 3).map((truck, tIdx) => (
-                  <div key={`modal-truck-footer-${truck.id || 't'}-${tIdx}`} className="text-[10px] px-2 py-0.5 rounded-md border bg-card/60 font-medium">
-                    {truck.name}: {truck.maxWeight}{t('unitKg')} / {truck.maxVolume}{t('unitM3')}
+                  <div key={`modal-truck-footer-${truck.id || 't'}-${tIdx}`} className="text-[10px] px-2 py-0.5 rounded-md border bg-card/60 font-medium whitespace-nowrap" title={`${truck.maxWeight} ${t('unitKg')}, ${truck.maxVolume} ${t('unitM3')}`}>
+                    {truck.name}{truck.count ? ` × ${truck.count}` : ''}, {truck.maxVolume} {t('unitM3')}
                   </div>
                 ))}
                 {routingLimits.truckTypes.length > 3 && (
@@ -696,12 +703,12 @@ export const RouterModal: React.FC<RouterModalProps> = ({
             </div>
 
             <div className="flex items-center gap-3 w-full sm:w-auto">
-              <Button variant="outline" size="sm" onClick={onClose} className="h-10 px-4 cursor-pointer">
+              <Button variant="outline" size="sm" onClick={onClose} className="hidden sm:inline-flex h-10 px-4 cursor-pointer">
                 {t('btnClose')}
               </Button>
               <Button
                 id="modal-run-routing-button"
-                className="gap-2 h-10 px-6 font-semibold shadow-md flex-1 sm:flex-initial cursor-pointer"
+                className="gap-2 h-10 px-6 font-semibold shadow-md flex-1 sm:flex-initial whitespace-nowrap cursor-pointer"
                 onClick={() => {
                   onRunRouting();
                   onClose();

@@ -408,3 +408,49 @@ html.dark[data-design="vedomost"] .rota-root[data-skin="plopt"] {
   --color-night-900: hsl(220 16% 15%);
   --color-night-950: hsl(220 18% 10%);
 }
+
+/* «Магистраль» */
+html:not(.dark)[data-design="magistral"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #A9B3BB;
+  --rota-viz-after: #0B57A4;
+  --rota-viz-neg: #0B57A4;
+  --rota-viz-pos: #BE1622;
+  --color-brand-50: #EEF5FC;
+  --color-brand-100: #DDEAF7;
+  --color-brand-200: #B9D3EE;
+  --color-brand-300: #87B2E1;
+  --color-brand-400: #4B8ACE;
+  --color-brand-500: #1F6BB8;
+  --color-brand-700: #0A4380;
+  --color-brand-800: #083668;
+  --color-brand-900: #072A51;
+  --color-brand-950: #051C37;
+}
+html.dark[data-design="magistral"] .rota-root[data-skin="plopt"] {
+  --rota-viz-before: #6E7A85;
+  --rota-viz-after: #6DB1F5;
+  --rota-viz-neg: #6DB1F5;
+  --rota-viz-pos: #F2655F;
+  --color-ink-300: hsl(207 13% 31%);
+  --color-ink-400: hsl(207 10% 49%);
+  --color-ink-600: hsl(207 12% 75%);
+  --color-ink-700: hsl(207 14% 84%);
+  --color-ink-800: hsl(207 16% 90%);
+  --color-ink-950: hsl(207 20% 98%);
+  --color-brand-50: color-mix(in oklab, #6DB1F5 12%, var(--color-card));
+  --color-brand-100: color-mix(in oklab, #6DB1F5 20%, var(--color-card));
+  --color-brand-200: color-mix(in oklab, #6DB1F5 34%, var(--color-card));
+  --color-brand-300: color-mix(in oklab, #6DB1F5 55%, var(--color-card));
+  --color-brand-400: #86BEF7;
+  --color-brand-500: #6DB1F5;
+  --color-brand-700: #97C8F8;
+  --color-brand-800: #B7D9FA;
+  --color-brand-900: #D7EAFC;
+  --color-brand-950: #EDF6FE;
+  --color-brand-ink: #07182A;
+  --color-night-600: hsl(207 13% 35%);
+  --color-night-700: hsl(207 14% 26%);
+  --color-night-800: hsl(207 15% 20%);
+  --color-night-900: hsl(207 16% 15%);
+  --color-night-950: hsl(207 17% 10%);
+}

@@ -39,8 +39,7 @@ export function BarrierLayers({ barriers, onToggleBarrier, onDeleteBarrier }: Ba
       <div className="space-y-1.5 min-w-[170px]">
         <div className="font-bold text-sm">{b.name}</div>
         <div className="text-[11px] text-gray-500">
-          {kindLabel(b)}{b.kind === 'zone' && b.radiusMeters ? ` · ${b.radiusMeters} м` : ''}
-          {' · '}{b.isActive ? t('barrierActive') : t('barrierInactive')}
+          {[kindLabel(b), b.kind === 'zone' && b.radiusMeters ? `${b.radiusMeters} ${t('unitM')}` : '', b.isActive ? t('barrierActive') : t('barrierInactive')].filter(Boolean).join(', ')}
         </div>
         <div className="flex gap-1.5 pt-1">
           {onToggleBarrier && (

@@ -57,7 +57,7 @@ export const ExcelMappingModal: React.FC<ExcelMappingModalProps> = ({
   return (
     <AnimatePresence>
       {show && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <motion.div 
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
@@ -83,7 +83,7 @@ export const ExcelMappingModal: React.FC<ExcelMappingModalProps> = ({
                 {requiredFields.map((field, fIdx) => (
                   <div key={`field-map-${field.key}-${fIdx}`} className="space-y-1">
                     <label className="text-[11px] font-medium flex items-center justify-between">
-                      <span>{field.label} {field.optional && <span className="text-muted-foreground text-[9px]">({t('optional')})</span>}</span>
+                      <span>{t(`xc${field.key[0].toUpperCase()}${field.key.slice(1)}`)} {field.optional && <span className="text-muted-foreground text-[9px]">({t('optional')})</span>}</span>
                     </label>
                     <select 
                       className="w-full h-8 text-xs bg-background border rounded-lg px-2 focus:ring-1 focus:ring-primary"

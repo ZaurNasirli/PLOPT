@@ -30,6 +30,7 @@ import { Order, StreetHighlight, StreetGroup } from '../../types';
 import { Button, Input } from '../common/UIComponents';
 import { cn } from '../../lib/utils';
 import { POPULAR_BAKU_STREETS, searchStreetByName } from '../../services/streetService';
+import { useDayText } from '../../day/parts';
 
 interface StreetHighlightPanelProps {
   orders: Order[];
@@ -109,6 +110,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
   streetLineOpacity = 0.9,
   onSetStreetLineOpacity,
 }) => {
+  const { t, num, count } = useDayText();
   // Method 1 (Name) state
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -155,7 +157,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
     try {
       const result = await searchStreetByName(query, orders);
       if (!result || result.coordinates.length < 2) {
-        setSearchError('Улица не найдена. Уточните название или выберите из списка популярных улиц ниже.');
+        setSearchError(t('spNotFound'));
         setIsSearching(false);
         return;
       }
@@ -178,7 +180,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
       }
       setSearchQuery('');
     } catch (_e) {
-      setSearchError('Ошибка поиска улицы. Попробуйте снова.');
+      setSearchError(t('msStreetFailed'));
     } finally {
       setIsSearching(false);
     }
@@ -248,21 +250,21 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
             <div className="w-7 h-7 rounded-lg bg-primary/10 flex items-center justify-center text-primary">
               <MapPin size={16} />
             </div>
-            <h3 className="text-sm font-bold">Выделение улиц</h3>
+            <h3 className="text-sm font-bold">{t('spTitle')}</h3>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[10px] font-semibold text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
-              {streetHighlights.length} улиц
+              {count('spStreets', streetHighlights.length)}
             </span>
             {streetGroups.length > 0 && (
               <span className="text-[10px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                {streetGroups.length} групп
+                {count('spGroups', streetGroups.length)}
               </span>
             )}
           </div>
         </div>
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Выделяйте улицы по названию, кликом или кистью, а затем группируйте их для совместного управления цветом и маршрутами.
+          {t('spLead')}
         </p>
       </div>
 
@@ -279,7 +281,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
           )}
         >
           <Search size={14} className={activeMode === 'name' ? "text-primary" : ""} />
-          <span className="truncate w-full">По названию</span>
+          <span className="truncate w-full">{t('spByName')}</span>
         </button>
 
         {/* Method 2: Click on Map */}
@@ -293,7 +295,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
           )}
         >
           <MousePointerClick size={14} className={activeMode === 'click' ? "text-primary" : ""} />
-          <span className="truncate w-full">Клик</span>
+          <span className="truncate w-full">{t('spByClick')}</span>
         </button>
 
         {/* Method 3: Brush */}
@@ -307,7 +309,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
           )}
         >
           <Paintbrush size={14} className={activeMode === 'brush' ? "text-primary" : ""} />
-          <span className="truncate w-full">Кисть</span>
+          <span className="truncate w-full">{t('spByBrush')}</span>
         </button>
 
         {/* Line Style Toggle Button */}
@@ -319,10 +321,10 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               ? "bg-primary text-primary-foreground shadow-sm font-bold border border-primary" 
               : "text-muted-foreground hover:text-foreground hover:bg-background/50"
           )}
-          title="Открыть настройку общей толщины и яркости линий"
+          title={t('spLinesHint')}
         >
           <Sliders size={14} className={isStyleOpen ? "text-primary-foreground" : ""} />
-          <span className="truncate w-full">Стиль линий</span>
+          <span className="truncate w-full">{t('spLines')}</span>
         </button>
       </div>
 
@@ -335,15 +337,10 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
             exit={{ opacity: 0, height: 0 }}
             className="p-3 rounded-xl border bg-card space-y-3 shadow-sm overflow-hidden"
           >
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Способ 1: Поиск по названию</span>
-              <span className="text-[10px] text-muted-foreground">Реальная геометрия дорог</span>
-            </div>
-
             {/* Input and Action */}
             <div className="flex gap-1.5">
               <Input
-                placeholder="Например: Низами, Нефтяников, Бабек..."
+                placeholder={t('spNameHint')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSearchAndAdd()}
@@ -356,7 +353,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 disabled={isSearching || !searchQuery.trim()}
               >
                 {isSearching ? <Sparkles size={13} className="animate-spin" /> : <Plus size={13} />}
-                <span>Добавить</span>
+                <span>{t('spAdd')}</span>
               </Button>
             </div>
 
@@ -369,7 +366,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
             {/* Color selection for added street */}
             <div className="space-y-1">
-              <span className="text-[10px] text-muted-foreground font-medium">Цвет подсветки:</span>
+              <span className="text-[10px] text-muted-foreground font-medium">{t('spColor')}</span>
               <div className="flex items-center gap-1.5">
                 {COLOR_PALETTE.slice(0, 7).map((color, cIdx) => (
                   <button
@@ -387,7 +384,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
             {/* Popular Baku Streets suggestions */}
             <div className="space-y-1.5 pt-1">
-              <span className="text-[10px] text-muted-foreground font-medium">Популярные проспекты и улицы Баку:</span>
+              <span className="text-[10px] text-muted-foreground font-medium">{t('spPopular')}</span>
               <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto pr-1">
                 {POPULAR_BAKU_STREETS.map((st, stIdx) => (
                   <button
@@ -415,16 +412,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
             exit={{ opacity: 0, height: 0 }}
             className="p-3 rounded-xl border bg-card space-y-2 shadow-sm overflow-hidden"
           >
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Способ 2: Выделение кликом на карте</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
-            </div>
-            <div className="text-[11px] text-muted-foreground bg-primary/5 border border-primary/10 p-2.5 rounded-lg space-y-1">
-              <p className="font-semibold text-primary">Режим клика активен:</p>
-              <p>
-                Нажмите на любую улицу или отрезок дороги на карте. Алгоритм автоматически привяжется к центральной оси дороги, определит её название и выделит реальный контур улицы с прилегающими заказами.
-              </p>
-            </div>
+            <p className="text-[13px] leading-snug">{t('spClickLead')}</p>
             <div className="flex justify-end pt-1">
               <Button
                 variant="ghost"
@@ -432,7 +420,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 className="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground"
                 onClick={() => onSetActiveMode(null)}
               >
-                Отключить режим клика
+                {t('mpZoneDone')}
               </Button>
             </div>
           </motion.div>
@@ -448,16 +436,9 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
             exit={{ opacity: 0, height: 0 }}
             className="p-3 rounded-xl border bg-card space-y-3 shadow-sm overflow-hidden"
           >
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>Способ 3: Ручная кисть</span>
-              <span className="text-[10px] text-primary font-bold">{brushRadiusMeters}м радиус</span>
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-[10px] text-muted-foreground">
-                <span className="flex items-center gap-1"><Sliders size={11} /> Радиус захвата:</span>
-                <span className="font-bold text-foreground">{brushRadiusMeters} метров</span>
-              </div>
+            <p className="text-[13px] leading-snug">{t('mpBrush')}</p>
+            <label className="block space-y-1.5 text-[12.5px]">
+              <span className="flex items-center justify-between"><span className="text-muted-foreground">{t('spRadius')}</span><b className="font-semibold tabular-nums">{brushRadiusMeters} {t('unitM')}</b></span>
               <input
                 type="range"
                 min="20"
@@ -467,23 +448,13 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 onChange={(e) => onSetBrushRadiusMeters(Number(e.target.value))}
                 className="w-full accent-primary h-1.5 bg-muted rounded-lg cursor-pointer"
               />
-              <div className="flex justify-between text-[9px] text-muted-foreground">
-                <span>Узкий (20м)</span>
-                <span>Стандарт (80м)</span>
-                <span>Широкий (250м)</span>
-              </div>
-            </div>
+            </label>
 
             {/* Live Brush Stats */}
             {currentBrushTrail.length > 0 && (
               <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 space-y-2">
-                <div className="flex items-center justify-between text-[10px]">
-                  <span className="font-semibold">Текущий мазок кисти:</span>
-                  <span className="font-bold text-primary">{currentBrushOrderIds.length} заказов</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground border-t border-primary/10 pt-1">
-                  <div>Вес: <span className="text-foreground font-bold">{Math.ceil(brushWeight)} кг</span></div>
-                  <div>Объём: <span className="text-foreground font-bold">{Math.ceil(brushVolume)} м³</span></div>
+                <div className="text-[13px]">
+                  <b className="font-semibold">{t('spStroke')}</b>: {count('dayOrders', currentBrushOrderIds.length)}, {num(brushVolume, 1)} {t('unitM3')}, {num(brushWeight)} {t('unitKg')}
                 </div>
 
                 <div className="flex gap-2 pt-1">
@@ -492,13 +463,15 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                     className="flex-1 h-7 text-[10px] gap-1"
                     onClick={onSaveCurrentBrushAsStreet}
                   >
-                    <Check size={12} /> Сохранить как улицу
+                    <Check size={13} /> {t('mpBrushSave')}
                   </Button>
                   <Button
                     variant="outline"
                     size="sm"
                     className="h-7 text-[10px] px-2 text-destructive hover:bg-destructive/10"
                     onClick={onClearCurrentBrush}
+                    title={t('mpBrushReset')}
+                    aria-label={t('mpBrushReset')}
                   >
                     <RotateCcw size={12} />
                   </Button>
@@ -506,17 +479,14 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-[9.5px] text-muted-foreground">
-                Зажмите левую кнопку мыши на карте и ведите курсор
-              </span>
+            <div className="flex justify-end pt-1">
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-6 text-[10px] px-2 text-muted-foreground hover:text-foreground"
                 onClick={() => onSetActiveMode(null)}
               >
-                Выйти из кисти
+                {t('mpZoneDone')}
               </Button>
             </div>
           </motion.div>
@@ -536,7 +506,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5">
                   <Sliders size={14} className="text-primary" />
-                  <span className="text-xs font-bold text-foreground">Общая толщина и яркость линий</span>
+                  <span className="text-xs font-bold text-foreground">{t('spLineAll')}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -546,16 +516,16 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                       onSetStreetLineOpacity?.(0.9);
                     }}
                     className="text-[10px] text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors px-1.5 py-0.5 rounded hover:bg-muted"
-                    title="Сбросить толщину (6px) и яркость (90%) к значениям по умолчанию"
                   >
                     <RotateCcw size={10} />
-                    <span>Сброс</span>
+                    <span>{t('flNoFilters')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setIsStyleOpen(false)}
                     className="text-muted-foreground hover:text-foreground p-0.5 rounded hover:bg-muted"
-                    title="Скрыть панель стиля"
+                    title={t('btnClose')}
+                    aria-label={t('btnClose')}
                   >
                     <X size={12} />
                   </button>
@@ -565,7 +535,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               {/* Thickness Slider */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted-foreground font-medium">Толщина линий на карте:</span>
+                  <span className="text-muted-foreground font-medium">{t('spThick')}</span>
                   <span className="font-bold text-foreground px-1.5 py-0.2 rounded bg-background border text-[10px]">
                     {streetLineWidth || 6} px
                   </span>
@@ -603,7 +573,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               {/* Brightness / Opacity Slider */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted-foreground font-medium">Яркость / Непрозрачность:</span>
+                  <span className="text-muted-foreground font-medium">{t('spBright')}</span>
                   <span className="font-bold text-foreground px-1.5 py-0.2 rounded bg-background border text-[10px]">
                     {Math.round((streetLineOpacity !== undefined ? streetLineOpacity : 0.9) * 100)}%
                   </span>
@@ -640,7 +610,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
               {/* Visual Line Preview */}
               <div className="pt-1 flex items-center justify-between px-2.5 py-1.5 bg-background rounded-lg border">
-                <span className="text-[10px] text-muted-foreground font-medium">Предпросмотр линии:</span>
+                <span className="text-[10px] text-muted-foreground font-medium">{t('spSample')}</span>
                 <div className="flex-1 max-w-[170px] h-7 flex items-center justify-center relative px-2">
                   <div 
                     style={{
@@ -661,10 +631,10 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
       {/* GROUPING MANAGEMENT HEADER & BUTTONS */}
       <div className="space-y-2 pt-1 border-t">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5">
             <Layers size={14} className="text-primary" />
-            <h4 className="text-xs font-bold text-foreground">Группы и улицы</h4>
+            <h4 className="text-xs font-bold text-foreground">{t('spGroupsTitle')}</h4>
           </div>
 
           <div className="flex items-center gap-1">
@@ -672,26 +642,26 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               variant="outline"
               size="sm"
               className={cn(
-                "h-6 px-2 text-[10px] gap-1",
+                "h-7 px-2 text-[10px] gap-1 whitespace-nowrap",
                 isMultiSelectActive && "bg-primary/10 border-primary text-primary"
               )}
               onClick={() => {
                 setIsMultiSelectActive(!isMultiSelectActive);
                 if (isMultiSelectActive) setSelectedStreetIds([]);
               }}
-              title="Выбор нескольких улиц для массового отнесения к группе"
+              title={t('spPickHint')}
             >
               <CheckSquare size={11} />
-              <span>{isMultiSelectActive ? 'Отмена выбора' : 'Выбрать улицы'}</span>
+              <span>{isMultiSelectActive ? t('bulkClearSelection') : t('spPick')}</span>
             </Button>
 
             <Button
               size="sm"
-              className="h-6 px-2 text-[10px] gap-1 bg-primary/90 hover:bg-primary"
+              className="h-7 px-2 text-[10px] gap-1 whitespace-nowrap bg-primary/90 hover:bg-primary"
               onClick={() => setIsCreatingGroup(!isCreatingGroup)}
             >
               <FolderPlus size={12} />
-              <span>Новая группа</span>
+              <span>{t('spNewGroup')}</span>
             </Button>
           </div>
         </div>
@@ -709,7 +679,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               <div className="flex items-center justify-between text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
                   <FolderPlus size={13} className="text-primary" />
-                  Создание группы улиц
+                  {t('spNewGroup')}
                 </span>
                 <button
                   type="button"
@@ -721,7 +691,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               </div>
 
               <Input
-                placeholder="Название группы (например: Центр, Ясамал, Север...)"
+                placeholder={t('spGroupName')}
                 value={newGroupName}
                 onChange={(e) => setNewGroupName(e.target.value)}
                 className="h-8 text-xs"
@@ -730,7 +700,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-[10px] text-muted-foreground font-medium">
-                  <span>Цвет группы (применится ко всем улицам группы):</span>
+                  <span>{t('spGroupColor')}</span>
                   <span className="w-3 h-3 rounded-full" style={{ backgroundColor: newGroupColor }} />
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
@@ -751,7 +721,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
 
               {selectedStreetIds.length > 0 && (
                 <div className="text-[10px] text-primary bg-primary/10 px-2 py-1 rounded">
-                  В новую группу сразу войдут {selectedStreetIds.length} выбранных улиц!
+                  {t('spGroupTakes', { n: selectedStreetIds.length })}
                 </div>
               )}
 
@@ -763,7 +733,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   className="h-7 text-xs px-2.5"
                   onClick={() => setIsCreatingGroup(false)}
                 >
-                  Отмена
+                  {t('btnCancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -771,7 +741,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   className="h-7 text-xs px-3 gap-1"
                   disabled={!newGroupName.trim()}
                 >
-                  <Check size={12} /> Создать группу
+                  <Check size={12} /> {t('spCreateGroup')}
                 </Button>
               </div>
             </motion.form>
@@ -784,13 +754,13 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold text-primary flex items-center gap-1.5">
                 <CheckSquare size={13} />
-                Выбрано улиц: {selectedStreetIds.length}
+                {t('spPicked', { n: selectedStreetIds.length })}
               </span>
               <button
                 onClick={handleSelectAllStreets}
                 className="text-[10px] text-primary hover:underline font-medium"
               >
-                {selectedStreetIds.length === streetHighlights.length ? 'Снять все' : 'Выбрать все'}
+                {selectedStreetIds.length === streetHighlights.length ? t('bulkClearSelection') : t('bulkSelectAll')}
               </button>
             </div>
 
@@ -812,12 +782,12 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   }}
                   defaultValue=""
                 >
-                  <option value="" disabled>Отнести в группу...</option>
+                  <option value="" disabled>{t('spToGroup')}</option>
                   {streetGroups.map((g, gIdx) => (
-                    <option key={`bulk-street-group-opt-${g.id || 'grp'}-${gIdx}`} value={g.id}>📁 {g.name}</option>
+                    <option key={`bulk-street-group-opt-${g.id || 'grp'}-${gIdx}`} value={g.id}>{g.name}</option>
                   ))}
-                  <option value="__none__">❌ Убрать из групп</option>
-                  <option value="__new__">➕ Создать новую группу...</option>
+                  <option value="__none__">{t('spOutOfGroup')}</option>
+                  <option value="__new__">{t('spNewGroup')}</option>
                 </select>
               </div>
 
@@ -830,7 +800,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   onClick={() => setBulkColorPickerOpen(!bulkColorPickerOpen)}
                 >
                   <Palette size={12} />
-                  <span>Цвет</span>
+                  <span>{t('spColor')}</span>
                 </Button>
                 {bulkColorPickerOpen && (
                   <div className="absolute right-0 top-8 z-30 p-2 bg-popover rounded-lg border shadow-lg grid grid-cols-5 gap-1.5 w-36">
@@ -859,7 +829,8 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   (selectedStreetIds || []).forEach(id => onRemoveStreetHighlight(id));
                   setSelectedStreetIds([]);
                 }}
-                title="Удалить выбранные улицы"
+                title={t('spDeletePicked')}
+                aria-label={t('spDeletePicked')}
               >
                 <Trash2 size={12} />
               </Button>
@@ -872,8 +843,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
           <div className="flex flex-col items-center justify-center py-8 text-center space-y-2 bg-muted/20 border border-dashed rounded-xl">
             <RouteIcon className="w-8 h-8 text-muted-foreground/40" />
             <p className="text-[11px] text-muted-foreground">
-              Нет выделенных улиц.<br />
-              Выберите способ вверху (поиск, клик на карте или кисть).
+              {t('spNone')}
             </p>
           </div>
         ) : (
@@ -890,19 +860,18 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                     setCollapsedGroupIds(allExpanded);
                   }}
                 >
-                  Развернуть все
+                  {t('spOpenAll')}
                 </button>
-                <span>•</span>
                 <button
                   type="button"
-                  className="hover:underline cursor-pointer"
+                  className="text-primary hover:underline font-semibold cursor-pointer"
                   onClick={() => {
                     const allCollapsed: Record<string, boolean> = {};
                     streetGroups.forEach(g => { allCollapsed[g.id] = true; });
                     setCollapsedGroupIds(allCollapsed);
                   }}
                 >
-                  Свернуть все
+                  {t('spCloseAll')}
                 </button>
               </div>
             )}
@@ -914,7 +883,6 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
               const groupOrders = orders.filter(o => 
                 groupStreets.flatMap(s => s.orderIds || []).includes(o.id)
               );
-              const groupWeight = groupOrders.reduce((sum, o) => sum + o.weight, 0);
               const groupVolume = groupOrders.reduce((sum, o) => sum + o.volume, 0);
               const allVisible = groupStreets.length > 0 && groupStreets.every(s => s.isVisible !== false);
 
@@ -941,7 +909,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                           onClick={() => setColorPickerGroupId(colorPickerGroupId === group.id ? null : group.id)}
                           className="w-4 h-4 rounded-full shadow-sm ring-1 ring-border hover:scale-125 transition-transform"
                           style={{ backgroundColor: group.color }}
-                          title="Нажмите, чтобы изменить цвет всей группы"
+                          title={t('spGroupColor')}
                         />
                         {/* Inline color picker popup */}
                         {colorPickerGroupId === group.id && (
@@ -987,24 +955,20 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                           <h5 
                             className="text-xs font-bold truncate text-foreground cursor-pointer hover:text-primary"
                             onClick={() => handleStartRenameGroup(group)}
-                            title="Кликните для переименования группы"
+                            title={t('spGroupRename')}
                           >
                             {group.name}
                           </h5>
                           <button
                             onClick={() => handleStartRenameGroup(group)}
                             className="text-muted-foreground/60 hover:text-foreground"
-                            title="Переименовать группу"
+                            title={t('spGroupRename')}
                           >
                             <Edit2 size={11} />
                           </button>
                         </div>
                       )}
 
-                      {/* Count badge */}
-                      <span className="text-[9.5px] px-1.5 py-0.2 rounded-full bg-muted font-medium text-muted-foreground shrink-0">
-                        {groupStreets.length} ул. • {groupOrders.length} зак.
-                      </span>
                     </div>
 
                     {/* Group Header Actions */}
@@ -1019,26 +983,22 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                             stylePopoverGroupId === group.id && "text-primary bg-primary/10"
                           )}
                           onClick={() => setStylePopoverGroupId(stylePopoverGroupId === group.id ? null : group.id)}
-                          title="Настроить толщину для всех линий этой группы"
+                          title={t('spThick')}
+                          aria-label={t('spThick')}
                         >
                           <Sliders size={12} />
                         </Button>
                         {stylePopoverGroupId === group.id && (
                           <div className="absolute right-0 top-7 z-30 p-2.5 bg-popover rounded-xl border shadow-xl w-52 space-y-2 animate-in fade-in zoom-in-95 text-[10px]">
                             <div className="flex items-center justify-between font-bold text-foreground">
-                              <span>Толщина группы</span>
+                              <span>{t('spThick')}: {group.thickness || streetLineWidth || 6} px</span>
                               <button
                                 onClick={() => setStylePopoverGroupId(null)}
                                 className="text-muted-foreground hover:text-foreground"
+                                aria-label={t('btnClose')}
                               >
                                 <X size={12} />
                               </button>
-                            </div>
-                            <div className="flex items-center justify-between text-muted-foreground">
-                              <span>Толщина линий:</span>
-                              <span className="font-bold text-foreground bg-background px-1.5 py-0.5 rounded border">
-                                {group.thickness || streetLineWidth || 6} px
-                              </span>
                             </div>
                             <div className="flex gap-1">
                               {[3, 6, 9, 12, 16].map((w, wIdx) => (
@@ -1072,7 +1032,8 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                             if (s.isVisible !== newVis) onToggleStreetVisibility(s.id);
                           });
                         }}
-                        title={allVisible ? "Скрыть все улицы группы на карте" : "Показать все улицы группы"}
+                        title={allVisible ? t('spGroupHide') : t('spGroupShow')}
+                        aria-label={allVisible ? t('spGroupHide') : t('spGroupShow')}
                       >
                         {allVisible ? <Eye size={13} /> : <EyeOff size={13} />}
                       </Button>
@@ -1084,7 +1045,8 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                         className="h-6 w-6 text-muted-foreground hover:text-primary"
                         onClick={() => onSelectOrders(groupOrders.map(o => o.id))}
                         disabled={groupOrders.length === 0}
-                        title="Выбрать все заказы группы"
+                        title={t('spGroupOrders')}
+                        aria-label={t('spGroupOrders')}
                       >
                         <CheckSquare size={13} />
                       </Button>
@@ -1096,7 +1058,8 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                         className="h-6 w-6 text-muted-foreground hover:text-primary"
                         onClick={() => onCreateRouteFromOrders(groupOrders.map(o => o.id))}
                         disabled={groupOrders.length === 0}
-                        title="Создать маршрут из заказов этой группы"
+                        title={t('spGroupRoute')}
+                        aria-label={t('spGroupRoute')}
                       >
                         <Plus size={13} />
                       </Button>
@@ -1107,20 +1070,24 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                         size="icon"
                         className="h-6 w-6 text-destructive hover:bg-destructive/10"
                         onClick={() => onDeleteGroup(group.id, false)}
-                        title="Удалить группу (улицы останутся в общем списке)"
+                        title={t('spGroupDelete')}
+                        aria-label={t('spGroupDelete')}
                       >
                         <Trash2 size={13} />
                       </Button>
                     </div>
                   </div>
 
+                  <p className="px-2.5 pb-2 -mt-1 bg-muted/30 text-[12.5px] text-muted-foreground">
+                    {[count('spStreets', groupStreets.length), count('dayOrders', groupOrders.length), groupOrders.length > 0 && `${num(groupVolume, 1)} ${t('unitM3')}`].filter(Boolean).join(', ')}
+                  </p>
+
                   {/* GROUP BODY (LIST OF STREETS) */}
                   {!isCollapsed && (
                     <div className="p-2 space-y-2">
                       {groupStreets.length === 0 ? (
                         <div className="p-3 text-center text-[10.5px] text-muted-foreground bg-muted/10 rounded-lg">
-                          В этой группе пока нет улиц.<br />
-                          Выберите улицы с помощью чекбоксов или в строке улицы выберите «{group.name}».
+                          {t('spGroupEmpty')}
                         </div>
                       ) : (
                         <div className="space-y-1.5">
@@ -1151,16 +1118,6 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                           })}
                         </div>
                       )}
-
-                      {/* Group Summary Row */}
-                      {groupOrders.length > 0 && (
-                        <div className="flex items-center justify-between text-[10px] text-muted-foreground pt-1 px-1 border-t">
-                          <span>Всего в группе:</span>
-                          <span className="font-semibold text-foreground">
-                            {Math.ceil(groupWeight)} кг • {Math.ceil(groupVolume)} м³
-                          </span>
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>
@@ -1174,7 +1131,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                   <div className="flex items-center gap-1.5">
                     <Folder size={13} className="text-muted-foreground" />
                     <h5 className="text-xs font-semibold text-foreground">
-                      {streetGroups.length > 0 ? `Улицы без группы (${ungroupedStreets.length})` : `Все улицы (${ungroupedStreets.length})`}
+                      {streetGroups.length > 0 ? t('spUngrouped') : t('spAll')} <span className="font-normal text-muted-foreground">{ungroupedStreets.length}</span>
                     </h5>
                   </div>
 
@@ -1188,7 +1145,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                         setIsCreatingGroup(true);
                       }}
                     >
-                      + Создать группу из них
+                      {t('spGroupThese')}
                     </Button>
                   )}
                 </div>
@@ -1229,8 +1186,8 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
         {streetHighlights.length > 0 && (
           <div className="p-3 bg-muted/30 border rounded-xl space-y-2 mt-4">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-muted-foreground">Всего на выделенных улицах:</span>
-              <span className="font-bold text-primary">{allHighlightedOrderIds.length} зак.</span>
+              <span className="font-medium text-muted-foreground">{t('spTotal')}</span>
+              <span className="font-bold text-primary">{count('dayOrders', allHighlightedOrderIds.length)}</span>
             </div>
             <div className="flex gap-2">
               <Button
@@ -1241,7 +1198,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 disabled={allHighlightedOrderIds.length === 0}
               >
                 <CheckSquare size={13} />
-                <span>Выбрать все заказы</span>
+                <span>{t('spPickAllOrders')}</span>
               </Button>
               <Button
                 size="sm"
@@ -1250,7 +1207,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 disabled={allHighlightedOrderIds.length === 0}
               >
                 <Sparkles size={13} />
-                <span>Создать маршрут</span>
+                <span>{t('spMakeRoute')}</span>
               </Button>
             </div>
 
@@ -1261,7 +1218,7 @@ export const StreetHighlightPanel: React.FC<StreetHighlightPanelProps> = ({
                 className="h-6 px-1.5 text-[10px] text-destructive hover:bg-destructive/10"
                 onClick={onClearAllStreets}
               >
-                Очистить все выделения
+                {t('spClearAll')}
               </Button>
             </div>
           </div>
@@ -1306,10 +1263,10 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
   globalLineWidth = 6,
   globalLineOpacity = 0.9,
 }) => {
+  const { t, num, count } = useDayText();
   const [isCustomStyleOpen, setIsCustomStyleOpen] = useState(false);
   const streetOrders = orders.filter(o => (street.orderIds || []).includes(o.id));
   const isOrdersSelected = streetOrders.length > 0 && streetOrders.every(o => selectedOrderIds.includes(o.id));
-  const weight = streetOrders.reduce((sum, o) => sum + o.weight, 0);
   const volume = streetOrders.reduce((sum, o) => sum + o.volume, 0);
   const effectiveWidth = street.thickness || globalLineWidth;
   const effectiveOpacity = street.opacity !== undefined ? street.opacity : globalLineOpacity;
@@ -1352,18 +1309,7 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
               )}
             </div>
             <div className="flex items-center gap-1.5 text-[9.5px] text-muted-foreground mt-0.5">
-              <span className={cn(
-                "px-1 py-0.2 rounded font-medium",
-                street.source === 'name' && "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-                street.source === 'click' && "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-                street.source === 'brush' && "bg-purple-500/10 text-purple-600 dark:text-purple-400"
-              )}>
-                {street.source === 'name' ? '🔤 Название' : street.source === 'click' ? '👆 Клик' : '🖌️ Кисть'}
-              </span>
-              <span>•</span>
-              <span>{streetOrders.length} зак.</span>
-              <span>•</span>
-              <span>{Math.ceil(weight)} кг</span>
+              <span>{count('dayOrders', streetOrders.length)}, {num(volume, 1)} {t('unitM3')}</span>
             </div>
           </div>
         </div>
@@ -1379,7 +1325,8 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
               (street.thickness !== undefined || street.opacity !== undefined) && "text-primary"
             )}
             onClick={() => setIsCustomStyleOpen(!isCustomStyleOpen)}
-            title={`Настроить толщину и яркость этой конкретной линии (${effectiveWidth}px)`}
+            title={t('spLineOne')}
+            aria-label={t('spLineOne')}
           >
             <Sliders size={12} />
           </Button>
@@ -1389,7 +1336,8 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
             size="icon"
             className="h-6 w-6 text-muted-foreground hover:text-foreground"
             onClick={onToggleVisibility}
-            title={street.isVisible !== false ? 'Скрыть подсветку' : 'Показать подсветку'}
+            title={street.isVisible !== false ? t('spHide') : t('spShow')}
+            aria-label={street.isVisible !== false ? t('spHide') : t('spShow')}
           >
             {street.isVisible !== false ? <Eye size={12} /> : <EyeOff size={12} />}
           </Button>
@@ -1398,7 +1346,8 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
             size="icon"
             className="h-6 w-6 text-destructive hover:bg-destructive/10"
             onClick={onRemove}
-            title="Удалить улицу"
+            title={t('spDelete')}
+            aria-label={t('spDelete')}
           >
             <Trash2 size={12} />
           </Button>
@@ -1409,16 +1358,15 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
       {isCustomStyleOpen && (
         <div className="p-2.5 bg-muted/40 rounded-lg border space-y-2 text-[10px] animate-in fade-in zoom-in-95">
           <div className="flex items-center justify-between font-semibold">
-            <span className="text-foreground">Стиль этой линии:</span>
+            <span className="text-foreground">{t('spLineOne')}</span>
             {(street.thickness !== undefined || street.opacity !== undefined) && (
               <button
                 type="button"
                 onClick={() => onUpdateStreet?.({ thickness: undefined, opacity: undefined })}
                 className="text-[9px] text-muted-foreground hover:text-primary flex items-center gap-1 transition-colors"
-                title="Сбросить индивидуальные настройки и использовать общую толщину и яркость"
               >
                 <RotateCcw size={9} />
-                <span>Сброс к общей</span>
+                <span>{t('spAsAll')}</span>
               </button>
             )}
           </div>
@@ -1426,9 +1374,9 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
           {/* Individual thickness */}
           <div className="space-y-1">
             <div className="flex justify-between items-center text-muted-foreground">
-              <span>Толщина:</span>
+              <span>{t('spThick')}</span>
               <span className="font-bold text-foreground bg-background px-1.5 py-0.2 rounded border text-[9.5px]">
-                {street.thickness !== undefined ? `${street.thickness} px (индивид.)` : `${globalLineWidth} px (общая)`}
+                {street.thickness ?? globalLineWidth} px
               </span>
             </div>
             <input
@@ -1462,7 +1410,7 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
           {/* Individual opacity */}
           <div className="space-y-1">
             <div className="flex justify-between items-center text-muted-foreground">
-              <span>Яркость / прозрачность:</span>
+              <span>{t('spBright')}</span>
               <span className="font-bold text-foreground bg-background px-1.5 py-0.2 rounded border text-[9.5px]">
                 {Math.round((street.opacity ?? globalLineOpacity) * 100)}%
               </span>
@@ -1480,7 +1428,7 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
 
           {/* Individual color */}
           <div className="space-y-1">
-            <span className="text-muted-foreground block">Цвет этой линии:</span>
+            <span className="text-muted-foreground block">{t('spColor')}</span>
             <div className="flex items-center gap-1.5 flex-wrap">
               {COLOR_PALETTE.map((c, cIdx) => (
                 <button
@@ -1500,7 +1448,7 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
 
           {/* Preview of this line */}
           <div className="pt-1 flex items-center justify-between px-2 py-1 bg-background rounded border">
-            <span className="text-[9px] text-muted-foreground">Вид на карте:</span>
+            <span className="text-[9px] text-muted-foreground">{t('spSample')}</span>
             <div className="w-28 h-5 flex items-center justify-center">
               <div 
                 style={{
@@ -1525,11 +1473,12 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
             value={street.groupId || ''}
             onChange={(e) => onAssignGroup(e.target.value ? e.target.value : undefined)}
             className="w-full h-6 text-[9.5px] rounded border bg-muted/30 px-1.5 text-muted-foreground hover:text-foreground font-medium"
-            title="Отнести эту улицу в группу"
+            title={t('spGroupOf')}
+            aria-label={t('spGroupOf')}
           >
-            <option value="">Без группы</option>
+            <option value="">{t('spNoGroup')}</option>
             {streetGroups.map((g, gIdx) => (
-              <option key={`card-group-opt-${g.id || 'grp'}-${gIdx}`} value={g.id}>📁 {g.name}</option>
+              <option key={`card-group-opt-${g.id || 'grp'}-${gIdx}`} value={g.id}>{g.name}</option>
             ))}
           </select>
         </div>
@@ -1542,17 +1491,17 @@ const StreetCardItem: React.FC<StreetCardItemProps> = ({
           disabled={streetOrders.length === 0}
         >
           <CheckSquare size={10} />
-          <span>{isOrdersSelected ? 'Выбрано' : 'Заказы'}</span>
+          <span>{isOrdersSelected ? t('spPickedShort') : t('flOrders')}</span>
         </Button>
         <Button
           size="sm"
           className="h-6 text-[9.5px] px-2 gap-1 bg-primary/90 hover:bg-primary"
           onClick={onCreateRoute}
           disabled={streetOrders.length === 0}
-          title="Создать отдельный маршрут из заказов этой улицы"
+          title={t('spMakeRoute')}
         >
           <Plus size={10} />
-          <span>Маршрут</span>
+          <span>{t('spRoute')}</span>
         </Button>
       </div>
     </div>

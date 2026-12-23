@@ -27,7 +27,7 @@ export const RouteTimeDetail: React.FC<RouteTimeDetailProps> = ({
   const { t } = useTranslation();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { route } = insight;
-  const { arrivals, back } = stopTimes(insight, departure);
+  const { depart, arrivals, back } = stopTimes(insight, departure);
   const act = 'h-8 w-8 inline-flex items-center justify-center rounded-lg border bg-card hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors';
 
   return (
@@ -55,7 +55,7 @@ export const RouteTimeDetail: React.FC<RouteTimeDetailProps> = ({
 
       <ol className="mx-4 mt-3 rounded-lg border bg-card divide-y overflow-y-auto min-h-0 flex-1 text-[12.5px]" aria-label={t('rvStopsLong')}>
         <li className="grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2 px-3 py-1.5 text-muted-foreground">
-          <span className="tabular-nums">{clock(departure)}</span><span>{t('rvDepotStart')}</span><span />
+          <span className="tabular-nums">{clock(depart)}</span><span>{t('rvDepotStart')}</span><span />
         </li>
         {insight.stops.map((s, k) => (
           <li key={`td-${route.id}-${k}`} className="grid grid-cols-[44px_minmax(0,1fr)_auto] gap-2 px-3 py-1.5">

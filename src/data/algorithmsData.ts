@@ -1,340 +1,230 @@
-export interface AlgorithmDetail {
+import type { Language } from '../i18n/types';
+
+/** Planning methods as the picker and the comparison window show them. The methods themselves live in services/. */
+export type MethodGroup = 'main' | 'ai' | 'basic' | 'heuristic' | 'local' | 'meta';
+
+export interface PlanningMethod {
   id: string;
   name: string;
-  shortName: string;
-  category: 'Базовые' | 'Эвристики' | 'Локальный поиск' | 'Метаэвристики';
-  speedRating: number; // 1 to 5
-  accuracyRating: number; // 1 to 5
-  speedText: string;
-  accuracyText: string;
-  tradeoff: string;
-  bestFor: string;
-  description: string;
-  badge: '⚡ Скоростной' | '🎯 Макс. точность' | '⚖️ Баланс' | '🏙️ Плотная доставка' | '🧠 Логика диспетчера' | '🤖 Искусственный интеллект';
+  group: MethodGroup;
+  /** 1 to 5 */
+  speed: number;
+  /** 1 to 5 */
+  quality: number;
+  /** How it works, and when it fits */
+  text: Record<Language, readonly [string, string]>;
 }
 
-export const ALGORITHMS_DATA: AlgorithmDetail[] = [
-  // --- 🤖 Режим ИИ (Gemini AI Routing) ---
-  {
-    id: 'ai_mode',
-    name: '🤖 Режим ИИ (Gemini Neural Router)',
-    shortName: 'Режим ИИ',
-    category: 'Эвристики',
-    speedRating: 4.8,
-    accuracyRating: 5,
-    speedText: '1 - 2 с (Gemini Flash)',
-    accuracyText: 'Интеллектуальная (98%)',
-    tradeoff: 'Искусственный интеллект анализирует топологию Баку, дорожные коридоры, весогабаритные лимиты машин и пожелания диспетчера, формируя оптимальные рейсы с человеческим объяснением.',
-    bestFor: 'Интеллектуальное планирование с пониманием пространственной структуры города, предотвращением перекрещивающихся рейсов и генерацией обоснования каждого маршрута.',
-    description: 'Маршрутизация на базе нейросетевой модели Gemini 3.8 Flash. ИИ глубоко анализирует координаты торговых точек, расстояния от склада, ограничения грузоподъемности автопарка и формирует маршруты с детальным объяснением стратегии.',
-    badge: '🤖 Искусственный интеллект'
-  },
-  // --- 🧠 Smart Logistics Optimizer (Featured Hybrid Router) ---
-  {
-    id: 'smart_logistics',
-    name: '🧠 Smart Logistics Optimizer',
-    shortName: 'Smart Logistics Optimizer',
-    category: 'Эвристики',
-    speedRating: 4.5,
-    accuracyRating: 5,
-    speedText: 'Быстро (0.2 - 0.5 с)',
-    accuracyText: 'Превосходная (95-98%)',
-    tradeoff: 'Строит географически естественные коридоры движения, исключая возвраты и петли, соблюдая баланс загрузки и жесткие ограничения.',
-    bestFor: 'Практическая логистика доставки: визуально чистые маршруты опытного диспетчера без нелогичных крюков.',
-    description: 'Гибридная логическая маршрутизация с учётом географии, направления, загрузки и ограничений. Выполняет многоуровневую оптимизацию: географические группы → Best Insertion → 2-Opt → Relocate → Swap → Cross-Exchange → Route Merge → устранение недогруза.',
-    badge: '🧠 Логика диспетчера'
-  },
-  // --- ✂️ SISR: Slack Induction by String Removals (new, no AI) ---
-  {
-    id: 'sisr',
-    name: '✂️ SISR — разрезание цепочек',
-    shortName: 'SISR',
-    category: 'Метаэвристики',
-    speedRating: 4,
-    accuracyRating: 5,
-    speedText: 'Как SMART (2–40 с по режиму)',
-    accuracyText: 'Лучше SMART: −1…−4% км, иногда −1 машина',
-    tradeoff: 'Та же цель и те же ограничения, что у SMART (тарифы за машину и км, время, загрузка, компактность), но поиск сильнее: десятки тысяч шагов «вырезать цепочку соседних точек из нескольких маршрутов и вставить обратно в самые дешёвые места» с отжигом, плюс отдельная фаза «минус одна машина».',
-    bestFor: 'Ежедневная маршрутизация: по умолчанию даёт меньше километров, чем SMART, за то же время; учитывает реальные дороги, барьеры, типы и число машин, лимиты точек и регионов.',
-    description: 'Slack Induction by String Removals (Christiaens & Vanden Berghe, 2020) — один из сильнейших современных алгоритмов для задач доставки. Работает на матрице реальных дорог (как SMART), сохраняет все жёсткие ограничения на каждом шаге и выбирает план по целевой функции SMART для выбранного режима.',
-    badge: '🎯 Макс. точность'
-  },
-  // --- 🧬 HGS: Hybrid Genetic Search (new, no AI) ---
-  {
-    id: 'hgs',
-    name: '🧬 HGS — гибридный генетический поиск',
-    shortName: 'HGS',
-    category: 'Метаэвристики',
-    speedRating: 3.5,
-    accuracyRating: 5,
-    speedText: 'Как SMART; раскрывается в режиме «Качество»',
-    accuracyText: 'Лучше SMART в «Баланс» и «Качество», самый стабильный',
-    tradeoff: 'Держит популяцию разных хороших планов: «ребёнок» берёт часть маршрутов одного плана и всё остальное у другого, затем доводится короткой версией SISR и локальным поиском. Разнообразие не даёт застрять в одном решении, поэтому результат меньше зависит от случая.',
-    bestFor: 'Режим «Качество» и трудные дни: плотная загрузка машин, мало крупных машин, много ограничений. В режиме «Быстрый» лучше SISR — популяции нужно время.',
-    description: 'Hybrid Genetic Search (по идеям Vidal и др.) — популяционный метод, лучший на мировых тестах задач доставки. Та же цель и те же ограничения, что у SMART; в конце — попытка обойтись на одну машину меньше и финальная доводка.',
-    badge: '🎯 Макс. точность'
-  },
-  // --- Базовые ---
-  {
-    id: 'savings',
-    name: 'Сбережения (Clarke-Wright)',
-    shortName: 'Clarke-Wright Savings',
-    category: 'Базовые',
-    speedRating: 5,
-    accuracyRating: 4,
-    speedText: 'Мгновенно (< 0.1 с)',
-    accuracyText: 'Высокая (85-90%)',
-    tradeoff: 'Очень быстрый расчет с хорошей экономией пробега; может уступать метаэвристикам на сложных пространственных препятствиях.',
-    bestFor: 'Оперативное планирование сотен заказов за считанные секунды.',
-    description: 'Классический эвристический алгоритм, вычисляющий выигрыш от объединения двух раздельных маятниковых рейсов в один кольцевой маршрут.',
-    badge: '⚖️ Баланс'
-  },
-  {
-    id: 'ss',
-    name: 'Последовательные сбережения',
-    shortName: 'Sequential Savings',
-    category: 'Базовые',
-    speedRating: 5,
-    accuracyRating: 3.5,
-    speedText: 'Мгновенно (< 0.1 с)',
-    accuracyText: 'Средняя (75-80%)',
-    tradeoff: 'Строит маршруты строго последовательно один за другим, четко заполняя каждую машину, но снижает общую синергию парка.',
-    bestFor: 'Сценарии со строгим ограничением по количеству одновременно доступных машин.',
-    description: 'Модификация метода сбережений, полностью заполняющая один автомобиль максимальной загрузкой перед переходом к следующему.',
-    badge: '⚡ Скоростной'
-  },
-  {
-    id: 'sweep',
-    name: 'Развертка (Sweep)',
-    shortName: 'Sweep Algorithm',
-    category: 'Базовые',
-    speedRating: 5,
-    accuracyRating: 3.5,
-    speedText: 'Мгновенно (< 0.05 с)',
-    accuracyText: 'Средняя (75-82%)',
-    tradeoff: 'Геометрически группирует точки по секторам угла от склада; отлично разделяет районы, но игнорирует нелинейную кривизну дорог.',
-    bestFor: 'Радиальное зонирование вокруг центрального РЦ/склада.',
-    description: 'Сортирует точки доставки по полярному углу относительно склада и наполняет сектора до исчерпания грузоподъемности.',
-    badge: '🏙️ Плотная доставка'
-  },
-  {
-    id: 'cluster',
-    name: 'Кластеризация (Cluster-First)',
-    shortName: 'Cluster-First Route-Second',
-    category: 'Базовые',
-    speedRating: 4.5,
-    accuracyRating: 4,
-    speedText: 'Очень быстро (0.1 - 0.2 с)',
-    accuracyText: 'Высокая (82-88%)',
-    tradeoff: 'Сначала изолирует географические кластеры, затем строит маршруты внутри них. Исключает перекрещивание зон разных водителей.',
-    bestFor: 'Доставка по выделенным районам города без пересечения зон ответственности.',
-    description: 'Разбивает все точки на компактные кластеры с учетом лимитов веса/объема, затем упорядочивает остановки внутри каждого кластера.',
-    badge: '🏙️ Плотная доставка'
-  },
-  {
-    id: 'nn',
-    name: 'Ближайший сосед',
-    shortName: 'Nearest Neighbor',
-    category: 'Базовые',
-    speedRating: 5,
-    accuracyRating: 3,
-    speedText: 'Мгновенно (< 0.05 с)',
-    accuracyText: 'Базовая (70-75%)',
-    tradeoff: 'Экстремально высокая скорость, но жадный выбор каждого следующего шага может привести к длинному неоптимальному возврату на последней точке.',
-    bestFor: 'Быстрый черновой расчет или инициализация для последующего локального поиска.',
-    description: 'Жадный алгоритм, на каждом шаге присоединяющий ближайшую из оставшихся непосещенных точек.',
-    badge: '⚡ Скоростной'
-  },
-  {
-    id: 'ni',
-    name: 'Ближайшая вставка',
-    shortName: 'Nearest Insertion',
-    category: 'Базовые',
-    speedRating: 4.5,
-    accuracyRating: 3.5,
-    speedText: 'Очень быстро (0.1 с)',
-    accuracyText: 'Средняя (78-83%)',
-    tradeoff: 'Формирует плавный контур без резких петель; уступает генетическим алгоритмам при сложных временных окнах.',
-    bestFor: 'Топологически аккуратные маршруты без самопересечений.',
-    description: 'Начинает с малого подконтура и циклически вставляет ближайшую нерассмотренную точку в позицию с минимальным приростом длины.',
-    badge: '⚖️ Баланс'
-  },
-  {
-    id: 'fi',
-    name: 'Дальняя вставка',
-    shortName: 'Farthest Insertion',
-    category: 'Базовые',
-    speedRating: 4.5,
-    accuracyRating: 4,
-    speedText: 'Очень быстро (0.1 с)',
-    accuracyText: 'Выше средней (82-87%)',
-    tradeoff: 'Сначала охватывает самые удаленные границы зоны, создавая широкий каркас; минимизирует краевые отклонения.',
-    bestFor: 'Заказы с большим географическим разбросом и дальними точками.',
-    description: 'Сначала строит внешний каркас маршрута по самым отдаленным точкам, а затем заполняет внутренние заказы.',
-    badge: '⚖️ Баланс'
-  },
+export const GROUP_LABEL: Record<MethodGroup, string> = {
+  main: 'algoMainTitle',
+  ai: 'algoAiGroup',
+  basic: 'algoCatBasic',
+  heuristic: 'algoCatHeuristic',
+  local: 'algoCatLocalSearch',
+  meta: 'algoCatMetaheuristic',
+};
 
-  // --- Эвристики ---
+export const PLANNING_METHODS: PlanningMethod[] = [
   {
-    id: 'sa',
-    name: 'Имитация отжига (SA)',
-    shortName: 'Simulated Annealing',
-    category: 'Эвристики',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.4 - 0.9 с)',
-    accuracyText: 'Очень высокая (90-95%)',
-    tradeoff: 'Позволяет временно ухудшать решение для преодоления локальных оптимумов, обеспечивая глубокую оптимизацию ценой небольшого времени вычислений.',
-    bestFor: 'Сложные плотные городские доставки, когда важен каждый сэкономленный километр.',
-    description: 'Моделирует физический процесс остывания металла: вероятностный переход между состояниями позволяет избежать застревания в тупиках.',
-    badge: '🎯 Макс. точность'
+    id: 'sisr', name: 'SISR', group: 'main', speed: 4, quality: 5,
+    text: {
+      ru: ['Тысячи раз вынимает соседние магазины из маршрутов и вставляет туда, где путь дешевле.', 'каждый день: обычно меньше километров, чем у SMART, за то же время'],
+      az: ['Qonşu mağazaları marşrutlardan minlərlə dəfə çıxarıb yolun daha ucuz olduğu yerə qoyur.', 'hər gün: adətən eyni vaxtda SMART-dan az kilometr'],
+      tr: ['Komşu mağazaları rotalardan binlerce kez çıkarıp yolun daha ucuz olduğu yere koyar.', "her gün: genellikle aynı sürede SMART'tan daha az kilometre"],
+      en: ['Takes neighbouring stores out of the routes thousands of times and puts them where the road is cheaper.', 'every day: usually fewer kilometres than SMART in the same time'],
+    },
   },
   {
-    id: 'grasp',
-    name: 'GRASP',
-    shortName: 'Greedy Randomized Search',
-    category: 'Эвристики',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.5 - 1.0 с)',
-    accuracyText: 'Очень высокая (90-94%)',
-    tradeoff: 'Многократная рандомизированная жадная генерация с последующей полировкой. Стабилен к асимметричным дорожным графам.',
-    bestFor: 'Маршруты с неравномерным распределением точек и разнородными окнами.',
-    description: 'Итеративный алгоритм, сочетающий жадную рандомизированную фазу построения с фазой локального поиска.',
-    badge: '🎯 Макс. точность'
+    id: 'hgs', name: 'HGS', group: 'main', speed: 3, quality: 5,
+    text: {
+      ru: ['Держит много хороших планов и соединяет их лучшие части.', 'трудные дни и режим «Качество»: полные машины, много ограничений'],
+      az: ['Çoxlu yaxşı planı saxlayır və onların ən yaxşı hissələrini birləşdirir.', 'çətin günlər və «Keyfiyyət» rejimi: dolu maşınlar, çox məhdudiyyət'],
+      tr: ['Birçok iyi planı tutar ve en iyi parçalarını birleştirir.', 'zor günler ve «Kalite» modu: dolu araçlar, çok kısıt'],
+      en: ['Keeps many good plans and joins their best parts.', 'hard days and the Quality mode: full trucks, many limits'],
+    },
   },
   {
-    id: 'tabu_search',
-    name: 'Табу поиск (Tabu)',
-    shortName: 'Tabu Search',
-    category: 'Эвристики',
-    speedRating: 3,
-    accuracyRating: 5,
-    speedText: 'Тщательный (0.8 - 1.5 с)',
-    accuracyText: 'Превосходная (93-97%)',
-    tradeoff: 'Высочайшее качество маршрута за счет памяти запретов (списка табу); требует чуть больше ресурсов процессора.',
-    bestFor: 'Финальное ежедневное планирование маршрутов для минимизации затрат на топливо.',
-    description: 'Использует адаптивную память для запрета циклических перестановок, систематически исследуя перспективные области пространства решений.',
-    badge: '🎯 Макс. точность'
+    id: 'smart_logistics', name: 'SMART', group: 'main', speed: 5, quality: 4,
+    text: {
+      ru: ['Делит город на направления, заполняет машины и убирает петли и возвраты.', 'понятные маршруты без лишних крюков за секунды'],
+      az: ['Şəhəri istiqamətlərə bölür, maşınları doldurur, dolama və geri qayıtmaları aradan qaldırır.', 'saniyələr içində artıq dolanbacsız, aydın marşrutlar'],
+      tr: ['Şehri yönlere böler, araçları doldurur, dolambaçları ve geri dönüşleri ortadan kaldırır.', 'saniyeler içinde gereksiz dolaşma olmadan anlaşılır rotalar'],
+      en: ['Splits the city into directions, fills the trucks and removes loops and returns.', 'clear routes without detours in seconds'],
+    },
   },
   {
-    id: 'genetic_algo',
-    name: 'Генетический алгоритм',
-    shortName: 'Genetic Algorithm',
-    category: 'Эвристики',
-    speedRating: 3,
-    accuracyRating: 5,
-    speedText: 'Тщательный (0.8 - 1.8 с)',
-    accuracyText: 'Превосходная (94-98%)',
-    tradeoff: 'Эволюционирует целую популяцию маршрутов с мутациями и скрещиванием; находит глобальный минимум даже при десятках ограничений.',
-    bestFor: 'Крупные парки с разнотипным транспортом и комплексными лимитами.',
-    description: 'Моделирует естественный отбор: популяция маршрутов скрещивается и мутирует, отбирая наиболее эффективные поколения.',
-    badge: '🎯 Макс. точность'
-  },
-
-  // --- Локальный поиск ---
-  {
-    id: 'ls',
-    name: 'Hill Climbing',
-    shortName: 'Local Search (2-Opt/Swap)',
-    category: 'Локальный поиск',
-    speedRating: 4.5,
-    accuracyRating: 3.5,
-    speedText: 'Быстро (0.2 - 0.4 с)',
-    accuracyText: 'Хорошая (80-86%)',
-    tradeoff: 'Быстро убирает самопересечения и петли методом 2-Opt; может остановиться в первом попавшемся локальном минимуме.',
-    bestFor: 'Быстрая доводка существующего порядка точек.',
-    description: 'Метод восхождения к вершине, последовательно меняющий соседние ребра до тех пор, пока длина пути уменьшается.',
-    badge: '⚡ Скоростной'
+    id: 'ai_mode', name: 'Gemini', group: 'ai', speed: 4, quality: 4,
+    text: {
+      ru: ['Модель Gemini смотрит на карту заказов, дороги и вместимость машин и предлагает план с объяснением.', 'когда важны ваши пожелания, записанные словами'],
+      az: ['Gemini modeli sifarişlərin xəritəsinə, yollara və maşınların tutumuna baxır və izahlı plan təklif edir.', 'istəklərinizi sözlə yazmaq vacib olanda'],
+      tr: ['Gemini modeli sipariş haritasına, yollara ve araç kapasitesine bakar, açıklamalı bir plan önerir.', 'isteklerinizi yazıyla anlatmak önemliyse'],
+      en: ['The Gemini model looks at the map of orders, the roads and the truck capacity and offers a plan with an explanation.', 'when it matters to put your wishes into words'],
+    },
   },
   {
-    id: 'vns',
-    name: 'VNS',
-    shortName: 'Variable Neighborhood Search',
-    category: 'Локальный поиск',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.5 - 1.0 с)',
-    accuracyText: 'Очень высокая (90-95%)',
-    tradeoff: 'Систематически меняет типы перестановок (2-opt, relocate, exchange) при застревании; глубокая очистка неоптимальностей.',
-    bestFor: 'Сложные городские маршруты с заездом во дворы и тупики.',
-    description: 'Поиск с переменной окрестностью: последовательно переключает структуры перестановок для выхода из локальных оптимумов.',
-    badge: '🎯 Макс. точность'
+    id: 'savings', name: 'Clarke-Wright (Savings)', group: 'basic', speed: 5, quality: 4,
+    text: {
+      ru: ['Соединяет магазины попарно там, где это сокращает путь.', 'быстрый план на сотни заказов'],
+      az: ['Mağazaları yolu qısaldan yerdə cüt-cüt birləşdirir.', 'yüzlərlə sifariş üçün sürətli plan'],
+      tr: ['Mağazaları yolu kısalttığı yerde ikişer ikişer birleştirir.', 'yüzlerce sipariş için hızlı plan'],
+      en: ['Joins stores in pairs wherever it shortens the road.', 'a quick plan for hundreds of orders'],
+    },
   },
   {
-    id: 'ils',
-    name: 'ILS',
-    shortName: 'Iterated Local Search',
-    category: 'Локальный поиск',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.5 - 1.0 с)',
-    accuracyText: 'Очень высокая (90-94%)',
-    tradeoff: 'Вносит дозированные возмущения в маршрут и заново полирует его; надежный баланс между скоростью и качеством.',
-    bestFor: 'Планирование маршрутов среднего и крупного размера.',
-    description: 'Итеративный локальный поиск, циклически вносящий контролируемые встряски в найденное решение для нахождения лучших вариантов.',
-    badge: '⚖️ Баланс'
+    id: 'ss', name: 'Sequential Savings', group: 'basic', speed: 5, quality: 3,
+    text: {
+      ru: ['То же соединение, но заполняет машины по одной.', 'когда машин мало'],
+      az: ['Eyni birləşdirmə, amma maşınları bir-bir doldurur.', 'maşın az olanda'],
+      tr: ['Aynı birleştirme, ama araçları tek tek doldurur.', 'araç az olduğunda'],
+      en: ['The same joining, but fills the trucks one by one.', 'when there are few trucks'],
+    },
   },
   {
-    id: 'lns',
-    name: 'LNS',
-    shortName: 'Large Neighborhood Search',
-    category: 'Локальный поиск',
-    speedRating: 3,
-    accuracyRating: 5,
-    speedText: 'Тщательный (0.8 - 1.5 с)',
-    accuracyText: 'Превосходная (94-98%)',
-    tradeoff: 'Удаляет 30-40% заказов из маршрутов и оптимально перевставляет их (Destroy & Repair); золотой стандарт для индустриальных VRP.',
-    bestFor: 'Максимальная оптимизация автопарка, сокращение количества задействованных машин.',
-    description: 'Метод разрушения и восстановления: намеренно изымает группы заказов и заново перераспределяет их с наивысшей эффективностью.',
-    badge: '🎯 Макс. точность'
-  },
-
-  // --- Метаэвристики ---
-  {
-    id: 'aco',
-    name: 'Муравьиный алгоритм (ACO)',
-    shortName: 'Ant Colony Optimization',
-    category: 'Метаэвристики',
-    speedRating: 3,
-    accuracyRating: 5,
-    speedText: 'Тщательный (0.9 - 1.8 с)',
-    accuracyText: 'Превосходная (95-98%)',
-    tradeoff: 'Имитирует колонию виртуальных муравьев с феромонными следами; исключительно высокое качество на плотных дорожных графах.',
-    bestFor: 'Густая сеть магазинов в мегаполисе с плотным трафиком.',
-    description: 'Стохастический популяционный алгоритм, находящий оптимальные пути за счет положительной обратной связи через феромонную карту.',
-    badge: '🎯 Макс. точность'
+    id: 'sweep', name: 'Sweep', group: 'basic', speed: 5, quality: 3,
+    text: {
+      ru: ['Делит магазины по направлениям вокруг склада, как стрелка часов.', 'когда магазины лежат вокруг склада со всех сторон'],
+      az: ['Mağazaları anbarın ətrafında saat əqrəbi kimi istiqamətlərə bölür.', 'mağazalar anbarın hər tərəfində olanda'],
+      tr: ['Mağazaları deponun çevresinde saat ibresi gibi yönlere böler.', 'mağazalar deponun her yanındaysa'],
+      en: ['Splits the stores by direction around the depot, like a clock hand.', 'when stores lie on all sides of the depot'],
+    },
   },
   {
-    id: 'pso',
-    name: 'Рой частиц (PSO)',
-    shortName: 'Particle Swarm Optimization',
-    category: 'Метаэвристики',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.6 - 1.2 с)',
-    accuracyText: 'Очень высокая (91-95%)',
-    tradeoff: 'Быстрое схождение роя частиц к глобальной цели; хорош для одновременного подбора вместимости и порядка точек.',
-    bestFor: 'Маршрутизация с учетом динамических весовых коэффициентов стоимости.',
-    description: 'Агенты-частицы перемещаются в пространстве решений, ориентируясь на собственный лучший опыт и лучший опыт всего роя.',
-    badge: '⚖️ Баланс'
+    id: 'cluster', name: 'Cluster-First, Route-Second', group: 'basic', speed: 5, quality: 4,
+    text: {
+      ru: ['Сначала собирает соседние магазины в группы, потом строит путь внутри каждой.', 'когда у каждого водителя свой район'],
+      az: ['Əvvəl qonşu mağazaları qruplara yığır, sonra hər birinin içində yol qurur.', 'hər sürücünün öz rayonu olanda'],
+      tr: ['Önce komşu mağazaları gruplar, sonra her grubun içinde yol kurar.', 'her sürücünün kendi bölgesi varsa'],
+      en: ['First gathers neighbouring stores into groups, then builds a road inside each one.', 'when every driver has a district'],
+    },
   },
   {
-    id: 'bco',
-    name: 'Пчелиный алгоритм (BCO)',
-    shortName: 'Bee Colony Optimization',
-    category: 'Метаэвристики',
-    speedRating: 3.5,
-    accuracyRating: 4.5,
-    speedText: 'Умеренно (0.6 - 1.2 с)',
-    accuracyText: 'Очень высокая (91-95%)',
-    tradeoff: 'Разделяет роли на пчел-разведчиков и фуражиров; детально исследует наиболее выгодные районы карты.',
-    bestFor: 'Кластеризованная доставка по нескольким городам или удаленным микрорайонам.',
-    description: 'Биомиметический алгоритм пчелиного роя: исследует перспективные окрестности доставки с интенсивным обменом данными в улье.',
-    badge: '⚖️ Баланс'
-  }
+    id: 'nn', name: 'Nearest Neighbor', group: 'basic', speed: 5, quality: 3,
+    text: {
+      ru: ['Каждый раз едет в ближайший магазин.', 'быстрый черновик'],
+      az: ['Hər dəfə ən yaxın mağazaya gedir.', 'sürətli qaralama'],
+      tr: ['Her seferinde en yakın mağazaya gider.', 'hızlı taslak'],
+      en: ['Always goes to the nearest store.', 'a quick draft'],
+    },
+  },
+  {
+    id: 'ni', name: 'Nearest Insertion', group: 'basic', speed: 5, quality: 3,
+    text: {
+      ru: ['Вставляет ближайший магазин туда, где путь вырастет меньше всего.', 'ровные маршруты без пересечений'],
+      az: ['Ən yaxın mağazanı yolun ən az uzandığı yerə qoyur.', 'kəsişməyən hamar marşrutlar'],
+      tr: ['En yakın mağazayı yolun en az uzadığı yere koyar.', 'kesişmeyen düzgün rotalar'],
+      en: ['Inserts the nearest store where the road grows least.', 'smooth routes that do not cross'],
+    },
+  },
+  {
+    id: 'fi', name: 'Farthest Insertion', group: 'basic', speed: 5, quality: 4,
+    text: {
+      ru: ['Начинает с самых дальних магазинов и вставляет остальные по дороге.', 'когда много дальних магазинов'],
+      az: ['Ən uzaq mağazalardan başlayır, qalanlarını yol üstündə əlavə edir.', 'uzaq mağaza çox olanda'],
+      tr: ['En uzak mağazalardan başlar, kalanları yol üstünde ekler.', 'uzak mağaza çoksa'],
+      en: ['Starts with the farthest stores and adds the rest on the way.', 'when many stores are far away'],
+    },
+  },
+  {
+    id: 'sa', name: 'Simulated Annealing', group: 'heuristic', speed: 3, quality: 4,
+    text: {
+      ru: ['Иногда принимает план похуже, чтобы найти лучший.', 'плотный город, где важен каждый километр'],
+      az: ['Daha yaxşısını tapmaq üçün bəzən bir az pis planı da qəbul edir.', 'hər kilometrin vacib olduğu sıx şəhər'],
+      tr: ['Daha iyisini bulmak için bazen biraz kötü bir planı da kabul eder.', 'her kilometrenin önemli olduğu yoğun şehir'],
+      en: ['Sometimes accepts a worse plan to find a better one.', 'a dense city where every kilometre counts'],
+    },
+  },
+  {
+    id: 'grasp', name: 'GRASP', group: 'heuristic', speed: 3, quality: 4,
+    text: {
+      ru: ['Много раз строит план с долей случая и оставляет лучший.', 'когда магазины разбросаны неравномерно'],
+      az: ['Planı dəfələrlə təsadüf payı ilə qurur və ən yaxşısını saxlayır.', 'mağazalar qeyri-bərabər səpələnəndə'],
+      tr: ['Planı birçok kez biraz rastgele kurar ve en iyisini saklar.', 'mağazalar düzensiz dağılmışsa'],
+      en: ['Builds a plan many times with a bit of chance and keeps the best.', 'when stores are scattered unevenly'],
+    },
+  },
+  {
+    id: 'tabu_search', name: 'Tabu Search', group: 'heuristic', speed: 2, quality: 4,
+    text: {
+      ru: ['Помнит последние ходы и не повторяет их, поэтому идёт дальше.', 'окончательный план, когда есть время'],
+      az: ['Son addımları yadda saxlayır, təkrarlamır və buna görə irəli gedir.', 'vaxt olanda yekun plan'],
+      tr: ['Son adımları hatırlar, tekrarlamaz ve böylece ilerler.', 'zaman varsa son plan'],
+      en: ['Remembers the last moves and does not repeat them, so it gets further.', 'the final plan, when there is time'],
+    },
+  },
+  {
+    id: 'genetic_algo', name: 'Genetic Algorithm', group: 'heuristic', speed: 2, quality: 4,
+    text: {
+      ru: ['Скрещивает много планов и оставляет удачные.', 'когда много машин разного размера'],
+      az: ['Çoxlu planı çarpazlaşdırır və uğurlularını saxlayır.', 'müxtəlif ölçülü maşın çox olanda'],
+      tr: ['Birçok planı çaprazlar ve başarılı olanları tutar.', 'farklı boyda çok araç varsa'],
+      en: ['Crosses many plans and keeps the good ones.', 'when there are many trucks of different sizes'],
+    },
+  },
+  {
+    id: 'ls', name: 'Hill Climbing (2-Opt)', group: 'local', speed: 5, quality: 3,
+    text: {
+      ru: ['Берёт готовый маршрут и распутывает петли.', 'быстро поправить готовый порядок'],
+      az: ['Hazır marşrutu götürüb dolaşıqları açır.', 'hazır ardıcıllığı tez düzəltmək'],
+      tr: ['Hazır rotayı alır ve dolaşıklıkları çözer.', 'hazır sırayı hızlıca düzeltmek'],
+      en: ['Takes a ready route and untangles its loops.', 'fixing a ready order quickly'],
+    },
+  },
+  {
+    id: 'vns', name: 'Variable Neighborhood Search', group: 'local', speed: 3, quality: 4,
+    text: {
+      ru: ['Когда застревает, меняет способ перестановки магазинов.', 'сложные городские маршруты'],
+      az: ['İlişib qalanda mağazaların yerdəyişmə üsulunu dəyişir.', 'mürəkkəb şəhər marşrutları'],
+      tr: ['Takıldığında mağazaların yer değiştirme yolunu değiştirir.', 'karmaşık şehir rotaları'],
+      en: ['When it gets stuck, it changes the way stores are swapped.', 'difficult city routes'],
+    },
+  },
+  {
+    id: 'ils', name: 'Iterated Local Search', group: 'local', speed: 3, quality: 4,
+    text: {
+      ru: ['Встряхивает маршрут и снова его доводит.', 'средние и большие маршруты'],
+      az: ['Marşrutu silkələyir və yenidən təkmilləşdirir.', 'orta və böyük marşrutlar'],
+      tr: ['Rotayı sarsar ve yeniden iyileştirir.', 'orta ve büyük rotalar'],
+      en: ['Shakes the route and polishes it again.', 'medium and large routes'],
+    },
+  },
+  {
+    id: 'lns', name: 'Large Neighborhood Search', group: 'local', speed: 2, quality: 4,
+    text: {
+      ru: ['Вынимает треть заказов и вставляет их заново туда, где выгоднее.', 'когда нужно обойтись меньшим числом машин'],
+      az: ['Sifarişlərin üçdə birini çıxarıb daha sərfəli yerə qoyur.', 'daha az maşınla keçinmək lazım olanda'],
+      tr: ['Siparişlerin üçte birini çıkarıp daha uygun yere koyar.', 'daha az araçla yetinmek gerektiğinde'],
+      en: ['Takes out a third of the orders and puts them back in better places.', 'when you need to manage with fewer trucks'],
+    },
+  },
+  {
+    id: 'aco', name: 'Ant Colony Optimization', group: 'meta', speed: 2, quality: 4,
+    text: {
+      ru: ['Повторяет удачные отрезки пути, как муравьи ходят по следу.', 'густая сеть магазинов'],
+      az: ['Qarışqaların izlə getdiyi kimi, uğurlu yol parçalarını təkrarlayır.', 'sıx mağaza şəbəkəsi'],
+      tr: ['Karıncaların izi takip ettiği gibi başarılı yol parçalarını tekrarlar.', 'sık mağaza ağı'],
+      en: ['Repeats good stretches of road the way ants follow a trail.', 'a dense network of stores'],
+    },
+  },
+  {
+    id: 'pso', name: 'Particle Swarm Optimization', group: 'meta', speed: 3, quality: 4,
+    text: {
+      ru: ['Много планов вместе движутся к лучшему из них.', 'сравнить с другими методами'],
+      az: ['Çoxlu plan birlikdə ən yaxşısına doğru hərəkət edir.', 'başqa üsullarla müqayisə etmək'],
+      tr: ['Birçok plan birlikte en iyisine doğru hareket eder.', 'başka yöntemlerle karşılaştırmak'],
+      en: ['Many plans move together towards the best of them.', 'comparing with other methods'],
+    },
+  },
+  {
+    id: 'bco', name: 'Bee Colony Optimization', group: 'meta', speed: 3, quality: 4,
+    text: {
+      ru: ['Как пчёлы: часть поиска ищет новые места, часть улучшает найденные.', 'несколько отдельных районов или городов'],
+      az: ['Arılar kimi: axtarışın bir hissəsi yeni yerlər tapır, bir hissəsi tapılanı yaxşılaşdırır.', 'bir neçə ayrı rayon və ya şəhər'],
+      tr: ['Arılar gibi: aramanın bir kısmı yeni yerler bulur, bir kısmı bulunanı iyileştirir.', 'birkaç ayrı bölge veya şehir'],
+      en: ['Like bees: part of the search looks for new places, part improves what is found.', 'several separate districts or towns'],
+    },
+  },
 ];
 
-export function getAlgorithmById(id: string): AlgorithmDetail | undefined {
-  return ALGORITHMS_DATA.find(a => a.id === id);
+export function getPlanningMethod(id: string): PlanningMethod | undefined {
+  return PLANNING_METHODS.find(m => m.id === id);
 }

@@ -124,6 +124,10 @@ export interface Route {
   description?: string;
   aiExplanation?: string;
   driverName?: string;
+  /** driver's phone for the route sheet (WhatsApp) */
+  driverPhone?: string;
+  /** own departure of this truck, minutes from midnight; empty = the common departure of the plan */
+  departureMin?: number;
   /** 'detour': road line rebuilt around active barriers; 'blocked': the line still crosses a barrier (no detour found) */
   barrierStatus?: 'detour' | 'blocked';
   /** no truck of a fitting type is left for this route (fleet counts are set) */

@@ -1,22 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
-import { 
-  X, 
-  Plus, 
-  Trash2, 
-  Users, 
-  UserMinus, 
-  Lock, 
-  Unlock, 
-  ShieldCheck, 
-  CheckCircle2, 
-  AlertCircle 
-} from 'lucide-react';
+import { Plus, Trash2, Unlock, X } from 'lucide-react';
 import { Order, Route } from '../../types';
 import { RoutingLimits } from '../../services/routingService';
-import { Button, Badge } from '../common/UIComponents';
 import { cn } from '../../lib/utils';
-import { useTranslation } from '../../i18n/I18nContext';
+import { useDayText } from '../../day/parts';
 
 interface ConstraintsModalProps {
   isOpen: boolean;
@@ -35,7 +23,7 @@ export const ConstraintsModal: React.FC<ConstraintsModalProps> = ({
   orders,
   routes
 }) => {
-  const { t } = useTranslation();
+  const { t, count } = useDayText();
   const [activeTab, setActiveTab] = useState<'together' | 'avoid' | 'locks'>('together');
 
   // Must Stay Together state
@@ -45,6 +33,13 @@ export const ConstraintsModal: React.FC<ConstraintsModalProps> = ({
   // Avoid Together state
   const [avoidOrderA, setAvoidOrderA] = useState('');
   const [avoidOrderB, setAvoidOrderB] = useState('');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -133,304 +128,181 @@ export const ConstraintsModal: React.FC<ConstraintsModalProps> = ({
     return o ? `${o.customerName} (${o.region})` : id;
   };
 
+  const lockedStops = Object.entries(limits.lockedStops || {});
+  const lockedRoutes = limits.lockedRoutes || [];
+  const groups = limits.mustStayTogether || [];
+  const pairs = limits.mustNotStayTogether || [];
+  const tabs = [
+    { id: 'together' as const, label: t('cnTogether'), count: groups.length },
+    { id: 'avoid' as const, label: t('cnApart'), count: pairs.length },
+    { id: 'locks' as const, label: t('cnLocks'), count: lockedStops.length + lockedRoutes.length },
+  ];
+
+  const storeSelect = (value: string, set: (v: string) => void, placeholder: string) => (
+    <select
+      value={value}
+      onChange={e => set(e.target.value)}
+      aria-label={placeholder}
+      className="h-10 w-full text-sm rounded-lg border border-input bg-background px-3"
+    >
+      <option value="">{placeholder}</option>
+      {uniqueStores.map(s => <option key={s.id} value={s.id}>{s.name} ({s.region})</option>)}
+    </select>
+  );
+  const addForm = (title: string, a: string, setA: (v: string) => void, b: string, setB: (v: string) => void, add: () => void) => (
+    <div className="space-y-2">
+      <h3 className="text-sm font-semibold">{title}</h3>
+      <div className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+        {storeSelect(a, setA, t('cnFirst'))}
+        {storeSelect(b, setB, t('cnSecond'))}
+        <button
+          type="button"
+          disabled={!a || !b || a === b}
+          onClick={add}
+          className="h-10 px-4 rounded-lg text-sm font-semibold bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-40 disabled:pointer-events-none flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+        >
+          <Plus size={16} />{t('cnAdd')}
+        </button>
+      </div>
+    </div>
+  );
+  const empty = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
+  const row = 'flex items-center justify-between gap-3 py-2.5 text-sm';
+  const list = 'divide-y border-y';
+  const removeButton = (onClick: () => void) => (
+    <button type="button" onClick={onClick} aria-label={t('cnRemove')} title={t('cnRemove')} className="h-9 w-9 grid place-items-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer shrink-0">
+      <Trash2 size={16} />
+    </button>
+  );
+  const unlockButton = (onClick: () => void) => (
+    <button type="button" onClick={onClick} className="h-9 px-3 rounded-lg border text-[13px] font-medium hover:bg-accent transition-colors cursor-pointer flex items-center gap-1.5 shrink-0">
+      <Unlock size={14} />{t('cnUnlock')}
+    </button>
+  );
+
   return (
     <div className="fixed inset-0 z-[3300] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
       <motion.div
         initial={{ scale: 0.95, opacity: 0, y: 15 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.95, opacity: 0, y: 15 }}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('cnTitle')}
+        data-window="constraints"
         className="bg-card border shadow-2xl rounded-2xl w-full max-w-3xl overflow-hidden flex flex-col max-h-[85vh] text-card-foreground"
       >
-        {/* Header */}
-        <div className="p-5 border-b flex items-center justify-between bg-primary/5">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-primary/15 text-primary rounded-xl">
-              <ShieldCheck size={22} />
-            </div>
-            <div>
-              <h2 className="text-base font-bold text-foreground">
-                Управление ограничениями совместимости и блокировками
-              </h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Настройка правил "Must Stay Together", "Avoid Together", а также фиксированных остановок
-              </p>
-            </div>
+        <div className="p-5 pb-4 flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold">{t('cnTitle')}</h2>
+            <p className="text-sm text-muted-foreground mt-0.5">{t('cnLead')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
+            aria-label={t('btnClose')}
+            title={t('btnClose')}
+            className="h-10 w-10 grid place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
         </div>
 
-        {/* Tab Buttons */}
-        <div className="flex border-b bg-muted/20 px-6 pt-2">
-          {[
-            { id: 'together' as const, label: 'Must Stay Together', icon: <Users size={14} />, count: limits.mustStayTogether?.length || 0 },
-            { id: 'avoid' as const, label: 'Avoid Together', icon: <UserMinus size={14} />, count: limits.mustNotStayTogether?.length || 0 },
-            { id: 'locks' as const, label: 'Фиксированные остановки / Маршруты', icon: <Lock size={14} />, count: (Object.keys(limits.lockedStops || {}).length) + (limits.lockedRoutes?.length || 0) }
-          ].map((tab, tabIdx) => (
+        <div className="flex border-b px-5 gap-1" role="tablist">
+          {tabs.map(tab => (
             <button
-              key={`constraints-tab-${tab.id}-${tabIdx}`}
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                "pb-3 px-4 text-xs font-bold transition-all border-b-2 flex items-center gap-2 cursor-pointer",
-                activeTab === tab.id
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
+                'pb-2.5 pt-1 px-3 text-sm font-semibold transition-colors border-b-2 -mb-px flex items-center gap-2 cursor-pointer',
+                activeTab === tab.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
               )}
             >
-              {tab.icon}
-              <span>{tab.label}</span>
-              {tab.count > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-primary/15 text-primary font-bold">
-                  {tab.count}
-                </span>
-              )}
+              {tab.label}
+              {tab.count > 0 && <span className="tabular-nums text-[13px] opacity-80">{tab.count}</span>}
             </button>
           ))}
         </div>
 
-        {/* Tab Content */}
-        <div className="p-6 overflow-y-auto space-y-5 scrollbar-thin">
-          {/* MUST STAY TOGETHER */}
+        <div className="p-5 overflow-y-auto space-y-5 scrollbar-thin">
           {activeTab === 'together' && (
-            <div className="space-y-4">
-              <div className="p-3 bg-muted/25 rounded-xl border text-xs text-muted-foreground">
-                Магазины из одной группы обязаны доставляться в одном рейсе (на одном транспортном средстве).
-              </div>
-
-              {/* Add form */}
-              <div className="p-4 rounded-xl border bg-card space-y-3 shadow-2xs">
-                <span className="text-xs font-bold text-foreground block">
-                  Объединить два магазина в группу:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <select
-                    value={newGroupOrderA}
-                    onChange={(e) => setNewGroupOrderA(e.target.value)}
-                    className="h-9 text-xs rounded-lg border border-input bg-background px-3 font-medium"
-                  >
-                    <option value="">Выберите магазин А...</option>
-                    {uniqueStores.map((s, sIdx) => (
-                      <option key={`must-a-${s.id || 's'}-${sIdx}`} value={s.id}>{s.name} ({s.region})</option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={newGroupOrderB}
-                    onChange={(e) => setNewGroupOrderB(e.target.value)}
-                    className="h-9 text-xs rounded-lg border border-input bg-background px-3 font-medium"
-                  >
-                    <option value="">Выберите магазин B...</option>
-                    {uniqueStores.map((s, sIdx) => (
-                      <option key={`must-b-${s.id || 's'}-${sIdx}`} value={s.id}>{s.name} ({s.region})</option>
-                    ))}
-                  </select>
-                </div>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!newGroupOrderA || !newGroupOrderB || newGroupOrderA === newGroupOrderB}
-                  onClick={handleAddMustStayTogether}
-                  className="gap-1.5 cursor-pointer text-xs"
-                >
-                  <Plus size={14} /> Добавить обязательную связку
-                </Button>
-              </div>
-
-              {/* Existing Groups */}
-              <div className="space-y-2">
-                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                  Активные связки ({limits.mustStayTogether?.length || 0})
-                </span>
-                {!limits.mustStayTogether || limits.mustStayTogether.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-muted-foreground italic border rounded-xl bg-muted/10">
-                    Нет активных правил "Must Stay Together"
-                  </div>
-                ) : (
-                  limits.mustStayTogether.map((group, idx) => (
-                    <div key={`must-stay-${idx}`} className="p-3 rounded-xl border bg-card flex items-center justify-between gap-3 shadow-2xs">
-                      <div className="flex flex-wrap gap-1.5 items-center">
-                        <Users size={14} className="text-primary mr-1" />
-                        {group.map((id, idIdx) => (
-                          <span key={`must-stay-item-${id}-${idIdx}`} className="px-2 py-0.5 rounded-md bg-primary/10 text-primary border border-primary/20 text-xs font-semibold">
-                            {getStoreName(id)}
-                          </span>
-                        ))}
+            <>
+              <p className="text-sm text-muted-foreground">{t('cnTogetherNote')}</p>
+              {addForm(t('cnPickTogether'), newGroupOrderA, setNewGroupOrderA, newGroupOrderB, setNewGroupOrderB, handleAddMustStayTogether)}
+              {groups.length === 0 ? empty(t('cnNone')) : (
+                <div>
+                  <h3 className="text-sm font-semibold mb-1">{t('cnGroups')}</h3>
+                  <div className={list}>
+                    {groups.map((group, idx) => (
+                      <div key={`must-stay-${idx}`} className={row}>
+                        <span className="min-w-0">{group.map(getStoreName).join(' + ')}</span>
+                        {removeButton(() => handleRemoveMustStayGroup(idx))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMustStayGroup(idx)}
-                        className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                        title="Удалить правило"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {/* AVOID TOGETHER */}
           {activeTab === 'avoid' && (
-            <div className="space-y-4">
-              <div className="p-3 bg-muted/25 rounded-xl border text-xs text-muted-foreground">
-                Указанные пары магазинов НЕ должны попадать в одну машину (конфликтующие заказы).
-              </div>
-
-              {/* Add form */}
-              <div className="p-4 rounded-xl border bg-card space-y-3 shadow-2xs">
-                <span className="text-xs font-bold text-foreground block">
-                  Запретить совместную доставку двух магазинов:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <select
-                    value={avoidOrderA}
-                    onChange={(e) => setAvoidOrderA(e.target.value)}
-                    className="h-9 text-xs rounded-lg border border-input bg-background px-3 font-medium"
-                  >
-                    <option value="">Выберите магазин А...</option>
-                    {uniqueStores.map((s, sIdx) => (
-                      <option key={`avoid-a-${s.id || 's'}-${sIdx}`} value={s.id}>{s.name} ({s.region})</option>
-                    ))}
-                  </select>
-
-                  <select
-                    value={avoidOrderB}
-                    onChange={(e) => setAvoidOrderB(e.target.value)}
-                    className="h-9 text-xs rounded-lg border border-input bg-background px-3 font-medium"
-                  >
-                    <option value="">Выберите магазин B...</option>
-                    {uniqueStores.map((s, sIdx) => (
-                      <option key={`avoid-b-${s.id || 's'}-${sIdx}`} value={s.id}>{s.name} ({s.region})</option>
-                    ))}
-                  </select>
-                </div>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  disabled={!avoidOrderA || !avoidOrderB || avoidOrderA === avoidOrderB}
-                  onClick={handleAddAvoidTogether}
-                  className="gap-1.5 cursor-pointer text-xs"
-                >
-                  <Plus size={14} /> Запретить совместную доставку
-                </Button>
-              </div>
-
-              {/* Existing Avoid Pairs */}
-              <div className="space-y-2">
-                <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider block">
-                  Запрещенные пары ({limits.mustNotStayTogether?.length || 0})
-                </span>
-                {!limits.mustNotStayTogether || limits.mustNotStayTogether.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-muted-foreground italic border rounded-xl bg-muted/10">
-                    Нет активных правил "Avoid Together"
-                  </div>
-                ) : (
-                  limits.mustNotStayTogether.map(([a, b], idx) => (
-                    <div key={`avoid-${a}-${b}-${idx}`} className="p-3 rounded-xl border bg-card flex items-center justify-between gap-3 shadow-2xs">
-                      <div className="flex items-center gap-2 text-xs">
-                        <UserMinus size={14} className="text-destructive" />
-                        <span className="font-semibold text-foreground">{getStoreName(a)}</span>
-                        <span className="text-destructive font-black text-xs">≠</span>
-                        <span className="font-semibold text-foreground">{getStoreName(b)}</span>
+            <>
+              <p className="text-sm text-muted-foreground">{t('cnApartNote')}</p>
+              {addForm(t('cnPickApart'), avoidOrderA, setAvoidOrderA, avoidOrderB, setAvoidOrderB, handleAddAvoidTogether)}
+              {pairs.length === 0 ? empty(t('cnNone')) : (
+                <div>
+                  <h3 className="text-sm font-semibold mb-1">{t('cnPairs')}</h3>
+                  <div className={list}>
+                    {pairs.map(([a, b], idx) => (
+                      <div key={`avoid-${a}-${b}-${idx}`} className={row}>
+                        <span className="min-w-0">{getStoreName(a)} ≠ {getStoreName(b)}</span>
+                        {removeButton(() => handleRemoveAvoidPair(idx))}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveAvoidPair(idx)}
-                        className="p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer"
-                        title="Удалить ограничение"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
-          {/* LOCKS (LOCKED STOPS & LOCKED ROUTES) */}
           {activeTab === 'locks' && (
-            <div className="space-y-6">
-              {/* Locked Stops */}
-              <div className="space-y-3">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Lock size={14} className="text-amber-500" />
-                  <span>Зафиксированные остановки (Locked Stops)</span>
-                </span>
-                {(!limits.lockedStops || Object.keys(limits.lockedStops).length === 0) ? (
-                  <div className="py-5 text-center text-xs text-muted-foreground italic border rounded-xl bg-muted/10">
-                    Нет зафиксированных точек. Закрепить точку можно из модального окна деталей маршрута.
+            <>
+              <div>
+                <h3 className="text-sm font-semibold mb-1">{t('cnLockedStores')}</h3>
+                {lockedStops.length === 0 ? empty(t('cnNoLockedStores')) : (
+                  <div className={list}>
+                    {lockedStops.map(([orderId, routeId]) => (
+                      <div key={`locked-stop-${orderId}`} className={row}>
+                        <span className="min-w-0"><b className="font-semibold">{getStoreName(orderId)}</b>, <span className="text-muted-foreground">{t('cnInRoute', { r: routes.find(rt => rt.id === routeId)?.name || routeId })}</span></span>
+                        {unlockButton(() => handleUnlockStop(orderId))}
+                      </div>
+                    ))}
                   </div>
-                ) : (
-                  <div className="space-y-2">
-                    {Object.entries(limits.lockedStops).map(([orderId, routeId], lsIdx) => {
+                )}
+              </div>
+              <div>
+                <h3 className="text-sm font-semibold mb-1">{t('cnLockedRoutes')}</h3>
+                {lockedRoutes.length === 0 ? empty(t('cnNoLockedRoutes')) : (
+                  <div className={list}>
+                    {lockedRoutes.map(routeId => {
                       const r = routes.find(rt => rt.id === routeId);
                       return (
-                        <div key={`locked-stop-${orderId}-${routeId}-${lsIdx}`} className="p-3 rounded-xl border bg-card flex items-center justify-between gap-3">
-                          <div className="text-xs">
-                            <span className="font-bold text-foreground mr-2">{getStoreName(orderId)}</span>
-                            <span className="text-muted-foreground">
-                              → закреплен за: <b>{r?.name || routeId}</b>
-                            </span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 text-xs text-amber-600 hover:text-amber-700 cursor-pointer"
-                            onClick={() => handleUnlockStop(orderId)}
-                          >
-                            <Unlock size={12} className="mr-1" /> Разблокировать
-                          </Button>
+                        <div key={`locked-route-${routeId}`} className={row}>
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r?.color || '#3b82f6' }} />
+                            <b className="font-semibold truncate">{r?.name || routeId}</b>
+                            <span className="text-muted-foreground whitespace-nowrap">{count('dayOrders', r?.orderIds.length || 0)}</span>
+                          </span>
+                          {unlockButton(() => handleUnlockRoute(routeId))}
                         </div>
                       );
                     })}
                   </div>
                 )}
               </div>
-
-              {/* Locked Routes */}
-              <div className="space-y-3 pt-3 border-t">
-                <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                  <Lock size={14} className="text-amber-500" />
-                  <span>Зафиксированные маршруты (Locked Routes)</span>
-                </span>
-                {(!limits.lockedRoutes || limits.lockedRoutes.length === 0) ? (
-                  <div className="py-5 text-center text-xs text-muted-foreground italic border rounded-xl bg-muted/10">
-                    Нет зафиксированных маршрутов. Зафиксировать маршрут можно кликом на значок замка на карточке рейса.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {limits.lockedRoutes.map((routeId, lrIdx) => {
-                      const r = routes.find(rt => rt.id === routeId);
-                      return (
-                        <div key={`locked-route-${routeId}-${lrIdx}`} className="p-3 rounded-xl border bg-card flex items-center justify-between gap-3">
-                          <div className="text-xs flex items-center gap-2">
-                            <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: r?.color || '#3b82f6' }} />
-                            <span className="font-bold text-foreground">{r?.name || routeId}</span>
-                            <span className="text-muted-foreground">({r?.orderIds.length || 0} точек) — иммунитет от изменений</span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 text-xs text-amber-600 hover:text-amber-700 cursor-pointer"
-                            onClick={() => handleUnlockRoute(routeId)}
-                          >
-                            <Unlock size={12} className="mr-1" /> Разблокировать
-                          </Button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </div>
+            </>
           )}
         </div>
       </motion.div>

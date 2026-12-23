@@ -90,7 +90,7 @@ export const AddTransferModal: React.FC<Props> = ({ show, onClose, orders, direc
   return (
     <AnimatePresence>
       {show && (
-        <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
+        <div className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
           <motion.form
             onSubmit={submit}
             onClick={e => e.stopPropagation()}
@@ -145,7 +145,7 @@ export const AddTransferModal: React.FC<Props> = ({ show, onClose, orders, direc
                 </label>
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold">{t('transferSlot')}</span>
-                  <Input id="transfer-slot" list="transfer-slot-list" value={slot} onChange={e => setSlot(e.target.value)} placeholder={slots[0] || 'Утро'} className={field} />
+                  <Input id="transfer-slot" list="transfer-slot-list" value={slot} onChange={e => setSlot(e.target.value)} placeholder={slots[0] || ''} className={field} />
                   <datalist id="transfer-slot-list">{slots.map(s => <option key={`tsl-${s}`} value={s} />)}</datalist>
                 </label>
               </div>

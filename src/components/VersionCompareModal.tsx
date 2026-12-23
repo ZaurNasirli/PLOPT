@@ -1,283 +1,91 @@
-import React from 'react';
-import { motion } from 'motion/react';
-import { 
-  X, 
-  GitCompare, 
-  RotateCcw, 
-  TrendingDown, 
-  TrendingUp, 
-  ArrowRight, 
-  Layers, 
-  Route as RouteIcon, 
-  Truck, 
-  DollarSign, 
-  CheckCircle2,
-  AlertTriangle
-} from 'lucide-react';
-import { RouteHistoryEntry } from '../services/routeHistoryService';
-import { Route, Order } from '../types';
-import { cn } from '../lib/utils';
-import { useTranslation } from '../i18n/I18nContext';
+/** «Что изменилось»: one step of the action history, the plan before it and after it */
+import React, { useEffect, useMemo } from 'react';
+import { X } from 'lucide-react';
+import type { RouteHistoryEntry } from '../services/routeHistoryService';
+import type { RouteInsight } from '../services/routeInsights';
+import type { RoutingLimits } from '../services/routingService';
+import type { Route, Order } from '../types';
+import { comparePlans, withRoads } from '../services/planNumbers';
+import { useEntryTime } from './RouteHistoryPanel';
+import { useDayText } from '../day/parts';
+import { PlanCompareTable } from './routes/PlanCompareTable';
+import { RouteBadge, routeBadge } from './routes/RouteViewParts';
+import { Button } from './common/UIComponents';
 
 interface VersionCompareModalProps {
   isOpen: boolean;
   onClose: () => void;
   entry: RouteHistoryEntry | null;
+  limits: RoutingLimits;
+  /** the plan as it is now, with its road distances */
+  routes: Route[];
   onRestoreSnapshot: (routes: Route[], orders: Order[], message: string) => void;
 }
 
-export const VersionCompareModal: React.FC<VersionCompareModalProps> = ({
-  isOpen,
-  onClose,
-  entry,
-  onRestoreSnapshot
-}) => {
-  const { t } = useTranslation();
-  if (!isOpen || !entry) return null;
+const RouteLines: React.FC<{ title: string; routes: RouteInsight[] }> = ({ title, routes }) => {
+  const { t, num, count } = useDayText();
+  return (
+    <section>
+      <h3 className="text-[15px] font-semibold pb-1.5 border-b">{title}</h3>
+      {routes.length === 0 ? <p className="py-3 text-sm text-muted-foreground">{t('planNoRoutes')}</p> : (
+        <ol className="max-h-60 overflow-y-auto scrollbar-thin">
+          {routes.map((i, k) => (
+            <li key={i.route.id} className="flex items-center gap-2.5 py-1.5 border-b border-border/60 last:border-0 text-sm tabular-nums">
+              <RouteBadge color={i.route.color} label={routeBadge(i.route.name, k + 1)} />
+              <span className="min-w-0 flex-1"><b className="block truncate font-medium">{i.route.name}</b></span>
+              <span className="text-right whitespace-nowrap text-muted-foreground">{count('dayStores', i.stopsCount)}, {num(i.km, 1)} {t('unitKm')}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+};
 
-  const { diff, snapshotBefore, snapshotAfter } = entry;
+export const VersionCompareModal: React.FC<VersionCompareModalProps> = ({ isOpen, onClose, entry, limits, routes, onRestoreSnapshot }) => {
+  const { t } = useDayText();
+  const time = useEntryTime();
+  const comparison = useMemo(() => (entry ? comparePlans(entry.snapshotBefore, withRoads(entry.snapshotAfter, routes), limits) : null), [entry, routes, limits]);
 
-  const getPercentDelta = (before: number, after: number) => {
-    if (before === 0) return 0;
-    return Math.round(((after - before) / before) * 1000) / 10;
-  };
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
 
-  const distPercent = getPercentDelta(diff.distanceBefore, diff.distanceAfter);
-  const costPercent = getPercentDelta(diff.estimatedCostBefore, diff.estimatedCostAfter);
+  if (!isOpen || !entry || !comparison) return null;
 
   return (
-    <div className="fixed inset-0 z-[3200] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
-      <motion.div
-        initial={{ scale: 0.96, opacity: 0, y: 15 }}
-        animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.96, opacity: 0, y: 15 }}
-        className="bg-card border rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden text-card-foreground"
-      >
-        {/* Modal Header */}
-        <div className="p-5 border-b flex items-center justify-between bg-muted/20">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary/10 text-primary rounded-xl">
-              <GitCompare size={22} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold">{t('vCompTitle')}</h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
-                  {entry.actionType}
-                </span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {entry.title} • {entry.timeFormatted}
-              </p>
-            </div>
+    <div className="fixed inset-0 z-[3200] flex items-center justify-center p-4 bg-black/60 animate-in fade-in duration-150">
+      <div role="dialog" aria-modal="true" aria-labelledby="plan-change-title" data-window="change" className="bg-card border rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden text-card-foreground">
+        <div className="p-6 pb-4 flex items-start justify-between gap-4">
+          <div>
+            <p className="text-sm text-muted-foreground">{time(entry)}</p>
+            <h2 id="plan-change-title" className="mt-0.5 text-xl leading-tight font-bold">{entry.title}</h2>
+            {entry.description && entry.description !== entry.title && <p className="mt-0.5 text-sm">{entry.description}</p>}
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer"
-          >
-            <X size={20} />
+          <button type="button" onClick={onClose} aria-label={t('btnClose')} title={t('btnClose')} className="p-1.5 rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer">
+            <X size={18} />
           </button>
         </div>
-
-        {/* Modal Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6 scrollbar-thin">
-          {/* Key KPI Comparison Bento Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-            {/* Routes Count Card */}
-            <div className="p-3.5 rounded-xl border bg-card flex flex-col justify-between space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <RouteIcon size={14} className="text-primary" /> {t('navRoutes')}
-                </span>
-                {diff.routesDelta !== 0 && (
-                  <span className={cn(
-                    "text-[10px] font-bold px-1.5 py-0.5 rounded",
-                    diff.routesDelta < 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-amber-500/10 text-amber-600"
-                  )}>
-                    {diff.routesDelta > 0 ? `+${diff.routesDelta}` : diff.routesDelta}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold text-muted-foreground line-through">{diff.routesBefore}</span>
-                <ArrowRight size={12} className="text-muted-foreground" />
-                <span className="text-2xl font-black text-foreground">{diff.routesAfter}</span>
-              </div>
-              <span className="text-[10px] text-muted-foreground">{t('vCompRoutesCount')}</span>
-            </div>
-
-            {/* Total Distance Card */}
-            <div className="p-3.5 rounded-xl border bg-card flex flex-col justify-between space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <Layers size={14} className="text-emerald-500" /> {t('optDiffMileage')}
-                </span>
-                {diff.distanceDelta !== 0 && (
-                  <span className={cn(
-                    "text-[10px] font-bold px-1.5 py-0.5 rounded flex items-center gap-0.5",
-                    diff.distanceDelta < 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-rose-500/10 text-rose-600"
-                  )}>
-                    {diff.distanceDelta < 0 ? <TrendingDown size={11} /> : <TrendingUp size={11} />}
-                    {distPercent}%
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold text-muted-foreground line-through">{diff.distanceBefore}</span>
-                <ArrowRight size={12} className="text-muted-foreground" />
-                <span className="text-2xl font-black text-foreground">{diff.distanceAfter} <span className="text-xs font-medium">{t('unitKm')}</span></span>
-              </div>
-              <span className="text-[10px] text-muted-foreground">
-                {t('vCompDifference', { value: `${diff.distanceDelta > 0 ? `+${diff.distanceDelta}` : diff.distanceDelta} ${t('unitKm')}` })}
-              </span>
-            </div>
-
-            {/* Average Volume Load Card */}
-            <div className="p-3.5 rounded-xl border bg-card flex flex-col justify-between space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <Truck size={14} className="text-sky-500" /> {t('vCompVolumeLoadCard')}
-                </span>
-                {diff.avgVolumeLoadDelta !== 0 && (
-                  <span className={cn(
-                    "text-[10px] font-bold px-1.5 py-0.5 rounded",
-                    diff.avgVolumeLoadDelta > 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-amber-500/10 text-amber-600"
-                  )}>
-                    {diff.avgVolumeLoadDelta > 0 ? `+${diff.avgVolumeLoadDelta}%` : `${diff.avgVolumeLoadDelta}%`}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold text-muted-foreground line-through">{diff.avgVolumeLoadBefore}%</span>
-                <ArrowRight size={12} className="text-muted-foreground" />
-                <span className="text-2xl font-black text-foreground">{diff.avgVolumeLoadAfter}%</span>
-              </div>
-              <span className="text-[10px] text-muted-foreground">{t('vCompAvgVolumeCard')}</span>
-            </div>
-
-            {/* Estimated Cost Card */}
-            <div className="p-3.5 rounded-xl border bg-card flex flex-col justify-between space-y-2">
-              <div className="flex items-center justify-between text-muted-foreground text-xs font-semibold">
-                <span className="flex items-center gap-1.5">
-                  <DollarSign size={14} className="text-amber-500" /> {t('vCompCostCard')}
-                </span>
-                {diff.estimatedCostDelta !== 0 && (
-                  <span className={cn(
-                    "text-[10px] font-bold px-1.5 py-0.5 rounded",
-                    diff.estimatedCostDelta < 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-rose-500/10 text-rose-600"
-                  )}>
-                    {costPercent}%
-                  </span>
-                )}
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold text-muted-foreground line-through">{diff.estimatedCostBefore} ₼</span>
-                <ArrowRight size={12} className="text-muted-foreground" />
-                <span className="text-2xl font-black text-foreground">{diff.estimatedCostAfter} <span className="text-xs font-medium">₼</span></span>
-              </div>
-              <span className="text-[10px] text-muted-foreground">
-                {t('optDiffSavings', { value: diff.estimatedCostDelta < 0 ? `${Math.abs(diff.estimatedCostDelta)} ₼` : `${diff.estimatedCostDelta} ₼` })}
-              </span>
-            </div>
-          </div>
-
-          {/* Side by Side Snapshot Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Version BEFORE */}
-            <div className="p-4 rounded-xl border bg-muted/20 flex flex-col gap-3">
-              <div className="flex items-center justify-between pb-2 border-b">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-slate-400" />
-                  <h3 className="font-bold text-sm">{t('vCompStateBefore')}</h3>
-                </div>
-                <span className="text-xs font-semibold text-muted-foreground">
-                  {t('vCompRoutesOrdersSummary', { routes: snapshotBefore.routes.length, km: diff.distanceBefore })}
-                </span>
-              </div>
-
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1 scrollbar-thin">
-                {snapshotBefore.routes.map((r, rIdx) => (
-                  <div key={`vcomp-before-${r.id}-${rIdx}`} className="p-2.5 bg-card rounded-lg border text-xs flex items-center justify-between">
-                    <div className="flex items-center gap-2 truncate">
-                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
-                      <span className="font-semibold truncate max-w-[140px]">{r.name}</span>
-                      <span className="text-[10px] text-muted-foreground">({r.orderIds.length} {t('orderFilterAssigned')})</span>
-                    </div>
-                    <span className="font-bold text-foreground shrink-0">{r.distance} {t('unitKm')}</span>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onRestoreSnapshot(
-                    snapshotBefore.routes,
-                    snapshotBefore.orders,
-                    `Restored previous version (${entry.timeFormatted})`
-                  );
-                  onClose();
-                }}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border border-primary/30 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors mt-auto cursor-pointer"
-              >
-                <RotateCcw size={13} />
-                <span>{t('vCompRestoreBefore')}</span>
-              </button>
-            </div>
-
-            {/* Version AFTER */}
-            <div className="p-4 rounded-xl border bg-primary/5 flex flex-col gap-3">
-              <div className="flex items-center justify-between pb-2 border-b border-primary/20">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-primary" />
-                  <h3 className="font-bold text-sm text-primary">{t('vCompStateAfter')}</h3>
-                </div>
-                <span className="text-xs font-semibold text-primary">
-                  {t('vCompRoutesOrdersSummary', { routes: snapshotAfter.routes.length, km: diff.distanceAfter })}
-                </span>
-              </div>
-
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1 scrollbar-thin">
-                {snapshotAfter.routes.map((r, rIdx) => (
-                  <div key={`vcomp-after-${r.id}-${rIdx}`} className="p-2.5 bg-card rounded-lg border border-primary/20 text-xs flex items-center justify-between">
-                    <div className="flex items-center gap-2 truncate">
-                      <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: r.color }} />
-                      <span className="font-semibold truncate max-w-[140px]">{r.name}</span>
-                      <span className="text-[10px] text-muted-foreground">({r.orderIds.length} {t('orderFilterAssigned')})</span>
-                    </div>
-                    <span className="font-bold text-foreground shrink-0">{r.distance} {t('unitKm')}</span>
-                  </div>
-                ))}
-              </div>
-
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold bg-primary text-primary-foreground hover:bg-primary/90 transition-colors mt-auto cursor-pointer"
-              >
-                <CheckCircle2 size={13} />
-                <span>{t('vCompKeepCurrent')}</span>
-              </button>
-            </div>
+        <div className="px-6 pb-5 overflow-y-auto space-y-5 scrollbar-thin">
+          <PlanCompareTable comparison={comparison} />
+          <div className="grid gap-5 md:grid-cols-2">
+            <RouteLines title={t('pcBefore')} routes={comparison.routesBefore} />
+            <RouteLines title={t('pcAfter')} routes={comparison.routesAfter} />
           </div>
         </div>
-
-        {/* Modal Footer */}
-        <div className="p-4 border-t bg-muted/20 flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            {t('vCompFooterNotice')}
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-muted hover:bg-accent transition-colors cursor-pointer"
+        <div className="px-6 py-4 border-t flex flex-wrap items-center justify-end gap-2.5">
+          <Button variant="outline" className="h-10 px-4" onClick={onClose}>{t('btnClose')}</Button>
+          <Button
+            className="h-10 px-5 font-semibold"
+            onClick={() => { onRestoreSnapshot(entry.snapshotBefore.routes, entry.snapshotBefore.orders, t('hsRestored', { name: entry.title })); onClose(); }}
           >
-            {t('btnClose')}
-          </button>
+            {t('historyRestoreBtn')}
+          </Button>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 };

@@ -4,7 +4,7 @@
  */
 import React, { useMemo, useRef, useState } from 'react';
 import { ArrowRightLeft, Download, FileSpreadsheet, Search, Settings2, Sparkles, Trash2, Upload } from 'lucide-react';
-import { useDesign } from '../design/design';
+import { hasRail, useDesign } from '../design/design';
 import { cn } from '../lib/utils';
 import { useTranslation } from '../i18n/I18nContext';
 import { useRotaI18n } from '../rota/i18n';
@@ -449,7 +449,7 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
 
   return (
     <div className="fc-root flex-1 min-w-0 flex flex-col overflow-hidden bg-background">
-      {design === 'caspian' ? caspianHead : design === 'vedomost' ? vedomostHead : classicHead}
+      {hasRail(design) ? caspianHead : design === 'vedomost' ? vedomostHead : classicHead}
 
       {design === 'vedomost' ? (
         <>
@@ -637,7 +637,7 @@ const ForecastPage: React.FC<{ onOpenRitm?: () => void }> = ({ onOpenRitm }) => 
           </div>
         ) : (
           <>
-            {design === 'caspian' ? (
+            {hasRail(design) ? (
               <>
             {(saveError || completeWeeks < 2 || (data && Object.keys(data.headers).length > 0)) && (
               <div className="space-y-1 text-[12px]">

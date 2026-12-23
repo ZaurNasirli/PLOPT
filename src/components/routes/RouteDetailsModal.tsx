@@ -1,37 +1,26 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
-import { 
-  X, 
-  Navigation, 
-  AlertTriangle, 
-  CheckCircle2, 
-  XCircle, 
-  Clock, 
-  Truck, 
-  Calendar, 
-  DollarSign, 
-  Package,
-  Lock,
-  Unlock,
-  ChevronUp,
-  ChevronDown,
-  ArrowRightLeft,
-  Sparkles,
-  BarChart2,
-  Wand2,
-  Fuel,
-  UserCheck
-} from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Lock, Unlock, Wand2, X, XCircle } from 'lucide-react';
 import { Route, Order, TruckType } from '../../types';
 import { RoutingLimits } from '../../services/routingService';
 import { Button, Card, Badge } from '../common/UIComponents';
 import { cn } from '../../lib/utils';
-import { getRouteDistanceInfo, formatDurationMinutes, calculateRouteLegs } from '../../services/distanceHelper';
-import { validateSingleRoute } from '../../services/routeValidator';
+import { getRouteDistanceInfo, calculateRouteLegs } from '../../services/distanceHelper';
+import { buildRouteInsights, formatHoursMinutes } from '../../services/routeInsights';
+import { moneyParts, pricesOf, type MoneyPart, type PriceKey } from '../../services/money';
+import { useDayText } from '../../day/parts';
+import { RouteBadge, routeBadge } from './RouteViewParts';
+import { issueText, validateSingleRoute } from '../../services/routeValidator';
 import { getCorridorSectorName } from '../../services/optimizer';
-import { useTranslation } from '../../i18n/I18nContext';
 import { SplitBadge, TransferBadge } from '../orders/TransferBadge';
 import { peakLoad } from '../../services/loadProfile';
+
+/** «Южный сектор» of the optimizer as a key of the texts */
+const SECTORS: Record<string, string> = {
+  'Восточный сектор': 'rdmEast', 'Северо-Восточный сектор': 'rdmNorthEast', 'Северный сектор': 'rdmNorth', 'Северо-Западный сектор': 'rdmNorthWest',
+  'Западный сектор': 'rdmWest', 'Юго-Западный сектор': 'rdmSouthWest', 'Южный сектор': 'rdmSouth', 'Юго-Восточный сектор': 'rdmSouthEast',
+};
+const sectorKey = (orders: Order[]) => SECTORS[getCorridorSectorName(orders)] ?? 'rdmCenter';
 
 interface RouteDetailsModalProps {
   route: Route;
@@ -58,7 +47,8 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
   onToggleLockRoute,
   onReoptimizeRoute
 }) => {
-  const { t } = useTranslation();
+  const { t, num } = useDayText();
+  const hm = (min: number) => formatHoursMinutes(min, t('unitHourShort'), t('unitMinShort'));
   const [viewMode, setViewMode] = useState<'stores' | 'orders' | 'dates' | 'validation' | 'quality'>('stores');
 
   const distInfo = useMemo(() => {
@@ -83,51 +73,29 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
   // load % = highest load along the route (transfers are picked up on the way)
   const { w: totalW, v: totalV } = peakLoad(orders);
 
-  const weightPercent = maxW > 0 ? Math.min(100, Math.round((totalW / maxW) * 100)) : 80;
-  const volumePercent = maxV > 0 ? Math.min(100, Math.round((totalV / maxV) * 100)) : 80;
+  const weightPercent = maxW > 0 ? Math.round((totalW / maxW) * 100) : 80;
+  const volumePercent = maxV > 0 ? Math.round((totalV / maxV) * 100) : 80;
 
-  // Cost Model calculations (Requirement 13)
-  const costModel = useMemo(() => {
-    const roadKm = distInfo.roadDistanceKm ?? distInfo.straightDistanceKm ?? 0;
-    const durHours = (distInfo.roadDurationMin ?? (roadKm * 1.5)) / 60;
-    
-    const fuelRate = limits.costModel?.fuelCostPerKm ?? 0.45;
-    const driverRate = limits.costModel?.driverCostPerHour ?? 8.0;
-    const vehicleFixed = limits.costModel?.vehicleFixedCost ?? 35.0;
-    const toll = limits.costModel?.tollCostPerRoute ?? 0.0;
-
-    const fuelCost = Math.round(roadKm * fuelRate * 10) / 10;
-    const driverCost = Math.round(durHours * driverRate * 10) / 10;
-    const vehicleCost = vehicleFixed;
-    const tollCost = toll;
-    const totalCost = Math.round((fuelCost + driverCost + vehicleCost + tollCost) * 10) / 10;
-
-    return {
-      enabled: limits.costModel?.enabled ?? false,
-      fuelCost,
-      driverCost,
-      vehicleCost,
-      tollCost,
-      totalCost
-    };
-  }, [distInfo, limits.costModel]);
-
-  // Unified Duration Breakdown: Driving + Waiting + Service = Total (Requirement 3)
-  const timeBreakdown = useMemo(() => {
-    const servicePerStop = limits.serviceTimeMinutes || 10;
-    const drivingMin = distInfo.roadDurationMin ?? Math.max(1, Math.round(((distInfo.roadDistanceKm || distInfo.straightDistanceKm) / 38) * 60));
-    const serviceMin = orders.length * servicePerStop;
-
-    // Time slots are symbolic labels: no waiting time is simulated
-    const waitMin = 0;
-    const totalMin = Math.round(drivingMin + waitMin + serviceMin);
-    return {
-      drivingMin: Math.round(drivingMin),
-      waitingMin: Math.round(waitMin),
-      serviceMin: Math.round(serviceMin),
-      totalMin
-    };
-  }, [distInfo, orders, limits]);
+  // the same way, time and money as in the list of routes and in the window after a calculation
+  const insight = useMemo(() => buildRouteInsights([route], orders, limits)[0], [route, orders, limits]);
+  const costs = useMemo(() => {
+    const prices = pricesOf(limits);
+    if (!prices) return null;
+    const kg = orders.reduce((sum, o) => sum + (o.weight || 0), 0);
+    const parts = moneyParts({ trucks: 1, km: insight.km, minutes: insight.totalMin, stores: insight.stopsCount, kg }, prices);
+    return { parts, total: parts.reduce((sum, x) => sum + x.sum, 0) };
+  }, [insight, orders, limits]);
+  const costHow = ({ key, amount, price }: MoneyPart): string => {
+    const x = num(price, 2);
+    if (key === 'km') return `${num(amount, 1)} ${t('unitKm')} × ${x}`;
+    if (key === 'hour') return `${hm(insight.totalMin)} × ${x}`;
+    if (key === 'store') return `${num(amount)} × ${x}`;
+    if (key === 'kg') return `${num(amount)} ${t('unitKg')} × ${x}`;
+    return '';
+  };
+  const costName: Record<PriceKey, string> = {
+    truck: 'rdmCostTruck', km: limits.costModel?.enabled ? 'rdmCostFuel' : 'mnKm', hour: 'rdmCostDriver', store: 'mnStores', kg: 'mnKg', toll: 'rdmCostToll',
+  };
 
   // Route Quality Score breakdown (Requirement 12)
   const qualityScore = useMemo(() => {
@@ -145,7 +113,7 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
     const distance = Math.round(Math.max(55, Math.min(100, 95 - (detourRatio - 1.15) * 35)));
 
     // 4. Duration: Shift fit using Total Duration = Driving + Waiting + Service
-    const durationMin = timeBreakdown.totalMin;
+    const durationMin = insight.totalMin;
     const duration = Math.round(durationMin <= 480 ? 93 : Math.max(40, 100 - (durationMin - 480) * 0.2));
 
     // 5. Time Windows: Violations penalty
@@ -165,16 +133,12 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
     );
 
     const reasons = [
-      `Единый географический сектор: ${getCorridorSectorName(orders)}`,
-      `Высокая загрузка по объёму: ${volumePercent}% (${Math.round(totalV * 10) / 10} м³ / ${maxV} м³)`,
-      `Загрузка по весу в рамках норматива: ${weightPercent}% (${totalW} кг / ${maxW} кг)`,
-      timeWindows === 100 ? 'Окна доставки соблюдены без опозданий' : 'Присутствуют временные ограничения',
-      `Коэффициент извилистости дорожного пути: ${detourRatio.toFixed(2)}x`
+      t('rdmWhySector', { s: t(sectorKey(orders)) }),
+      t('rdmWhyVolume', { v: num(totalV, 1), max: num(maxV, 1), p: volumePercent }),
+      t('rdmWhyWeight', { v: num(totalW), max: num(maxW), p: weightPercent }),
     ];
-
-    if (assignedTruck) {
-      reasons.push(`Транспорт: ${assignedTruck.name} (ранг ${assignedTruck.rank})`);
-    }
+    if (distInfo.roadDistanceKm && distInfo.straightDistanceKm > 0) reasons.push(t('rdmWhyDetour', { x: num(detourRatio, 1) }));
+    if (assignedTruck) reasons.push(t('rdmWhyTruck', { s: assignedTruck.name }));
 
     return {
       overall,
@@ -186,19 +150,16 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
       balance,
       reasons
     };
-  }, [distInfo, orders, volumePercent, weightPercent, validation, totalV, totalW, maxV, maxW, assignedTruck, timeBreakdown]);
+  }, [distInfo, orders, volumePercent, weightPercent, validation, totalV, totalW, maxV, maxW, assignedTruck, insight, t]);
 
   const stats = useMemo(() => {
     return {
       weight: totalW,
       volume: totalV,
       satir: orders.reduce((sum, o) => sum + o.satir, 0),
-      customers: new Set(orders.map(o => o.customerName)).size,
-      cost: costModel.totalCost,
-      costPerKg: totalW > 0 ? (costModel.totalCost / totalW).toFixed(2) : '0.0',
-      costPerM3: totalV > 0 ? (costModel.totalCost / totalV).toFixed(2) : '0.0'
+      customers: new Set(orders.map(o => o.customerName)).size
     };
-  }, [orders, totalW, totalV, costModel]);
+  }, [orders, totalW, totalV]);
 
   const routeStores = useMemo(() => {
     const storeMap = new Map<string, { name: string; orders: Order[]; weight: number; volume: number; region: string }>();
@@ -264,532 +225,234 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
     onMoveOrdersToRoute(ids, route.id, targetRouteId);
   };
 
+  const tabs: { id: typeof viewMode; label: React.ReactNode }[] = [
+    { id: 'stores', label: t('rdmTabStores', { count: routeStores.length }) },
+    { id: 'orders', label: t('rdmTabOrders', { count: orders.length }) },
+    { id: 'dates', label: t('rdmTabDates', { count: routeDatesGrouped.length }) },
+    { id: 'quality', label: t('rdmTabScore', { n: qualityScore.overall }) },
+    {
+      id: 'validation',
+      label: (
+        <>
+          {validation.status === 'VALID' ? <CheckCircle2 size={14} className="text-emerald-600" /> : validation.status === 'WARNING' ? <AlertTriangle size={14} className="text-amber-600" /> : <XCircle size={14} className="text-rose-600" />}
+          {t('rdmTabAudit', { count: validation.issues.length })}
+        </>
+      ),
+    },
+  ];
+  const km = (v: number) => `${num(v, 1)} ${t('unitKm')}`;
+  const legParts = [
+    { key: 'first', label: t('rdmLegFirst'), km: legs.fromWarehouseKm, cls: 'bg-primary/35' },
+    { key: 'between', label: t('rdmLegBetween'), km: legs.betweenStoresKm, cls: 'bg-primary' },
+    { key: 'back', label: t('rdmLegBack'), km: legs.toWarehouseKm, cls: 'bg-primary/35' },
+  ];
+  const isAi = route.routingSource === 'AI_GEMINI';
+  const explanation = route.description || route.aiExplanation || route.whyThisRoute;
+
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[3000] bg-background/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[3000] bg-black/50 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={t('rdmRouteTitle', { name: route.name })}
     >
-      <Card className="w-full max-w-6xl h-[90vh] flex flex-col shadow-2xl border-border">
-        {/* Top bar */}
-        <div className="p-4 border-b flex items-center justify-between bg-card shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-4 h-4 rounded-full shrink-0" style={{ backgroundColor: route.color }} />
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-lg font-bold">{t('rdmRouteTitle', { name: route.name })}</h2>
-                {isRouteLocked && (
-                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs gap-1">
-                    <Lock size={10} /> Заблокирован (Locked Route)
-                  </Badge>
-                )}
-                {assignedTruck && (
-                  <Badge className="bg-primary/10 text-primary border border-primary/20 text-xs">
-                    <Truck size={11} className="mr-1 inline" /> {assignedTruck.name}
-                  </Badge>
-                )}
-                <Badge className="bg-muted text-foreground/80 border text-[10px]">
-                  🧭 {getCorridorSectorName(orders)}
-                </Badge>
-                {distInfo.isRealRoad && distInfo.roadDistanceKm !== undefined ? (
-                  <Badge className="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 text-[10px]">
-                    <Navigation size={10} className="mr-1 inline" /> OSRM 100%
-                  </Badge>
-                ) : (
-                  <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[10px]">
-                    <AlertTriangle size={10} className="mr-1 inline" /> {t('rdmStraightLineBadge')}
-                  </Badge>
-                )}
-                {route.routingSource === 'AI_GEMINI' && (
-                  <Badge className="bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/30 text-[10px] gap-1 font-bold">
-                    🤖 Gemini AI
-                  </Badge>
-                )}
-              </div>
-              <div className="flex gap-4 text-xs text-muted-foreground mt-1 flex-wrap">
-                <span>{t('rdmVolume')}: <b className="text-emerald-600 font-bold">{volumePercent}% ({Math.ceil(stats.volume)} {t('unitM3')})</b></span>
-                <span>{t('rdmWeight')}: <b className="text-foreground">{weightPercent}% ({Math.ceil(stats.weight)} {t('unitKg')})</b></span>
-                <span>{t('rdmCustomers')}: <b className="text-foreground">{stats.customers}</b></span>
-                <span>{t('navOrders')}: <b className="text-foreground">{orders.length}</b></span>
-                <span>Оценка: <b className="text-primary font-bold">{qualityScore.overall}/100</b></span>
-                <span>Расходы: <b className="text-emerald-600 font-bold">{stats.cost} AZN</b></span>
-              </div>
-              {(route.description || route.aiExplanation || route.whyThisRoute) && (
-                <div className="mt-2 text-xs bg-indigo-50 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800 text-indigo-950 dark:text-indigo-200 px-3 py-2 rounded-lg flex items-start gap-2 shadow-xs">
-                  <span className="text-sm shrink-0 mt-0.5">🤖</span>
-                  <div className="flex-1">
-                    <span className="font-bold block text-[11px] text-indigo-700 dark:text-indigo-300">Обоснование ИИ (Gemini Neural Router):</span>
-                    <span className="text-[11px] leading-relaxed">{route.description || route.aiExplanation || route.whyThisRoute}</span>
-                  </div>
-                </div>
+      <Card className="w-full max-w-5xl h-[92vh] sm:h-[90vh] flex flex-col shadow-2xl border-border">
+        <div className="px-4 sm:px-5 pt-4 border-b bg-card shrink-0">
+          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+            <RouteBadge color={route.color} label={routeBadge(route.name, 1)} className="mt-0.5" />
+            <div className="flex-1 min-w-[220px]">
+              <h2 className="text-[19px] leading-tight font-bold flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                {route.driverName ? `${route.driverName}, ${route.name}` : route.name}
+                {isRouteLocked && <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[12px]"><Lock size={11} /> {t('rdmLocked')}</Badge>}
+                {isAi && <Badge className="bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[12px]">Gemini AI</Badge>}
+              </h2>
+              <p className="mt-1 text-[13px] text-muted-foreground flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
+                {assignedTruck && <span>{assignedTruck.name}</span>}
+                <span>{t('rdmVolume')} <b className="text-foreground">{num(stats.volume, 1)} {t('unitM3')}, {volumePercent}%</b></span>
+                <span>{t('rdmWeight')} <b className="text-foreground">{num(stats.weight)} {t('unitKg')}, {weightPercent}%</b></span>
+                <span>{t('rdmTime')} <b className="text-foreground">{hm(insight.totalMin)}</b></span>
+                {costs && <span>{t('rdmCost')} <b className="text-foreground">{num(costs.total)} ₼</b></span>}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 ml-auto">
+              {onToggleLockRoute && (
+                <Button variant="outline" size="sm" className={cn('text-[13px] gap-1.5 whitespace-nowrap', isRouteLocked && 'border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-500/10')} onClick={() => onToggleLockRoute(route.id)} title={t('rdmLockHint')}>
+                  {isRouteLocked ? <Lock size={14} /> : <Unlock size={14} />}
+                  <span>{isRouteLocked ? t('rdmLocked') : t('rdmLock')}</span>
+                </Button>
               )}
+              {onReoptimizeRoute && (
+                <Button variant="outline" size="sm" className="text-[13px] gap-1.5 whitespace-nowrap" onClick={() => onReoptimizeRoute(route)}>
+                  <Wand2 size={14} />
+                  <span>{t('rdmReorder')}</span>
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" onClick={onClose} title={t('btnClose')}><X size={20} /></Button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {onToggleLockRoute && (
-              <Button
-                variant="outline"
-                size="sm"
-                className={cn("h-8 text-xs gap-1.5 cursor-pointer", isRouteLocked && "border-amber-500 text-amber-600 bg-amber-500/10")}
-                onClick={() => onToggleLockRoute(route.id)}
-                title="Зафиксировать маршрут от автоматических изменений"
-              >
-                {isRouteLocked ? <Lock size={13} /> : <Unlock size={13} />}
-                <span>{isRouteLocked ? 'Маршрут зафиксирован' : 'Зафиксировать'}</span>
-              </Button>
-            )}
-
-            {onReoptimizeRoute && (
-              <Button
-                variant="primary"
-                size="sm"
-                className="h-8 text-xs gap-1.5 cursor-pointer shadow-xs"
-                onClick={() => onReoptimizeRoute(route)}
-                title="Пересчитать порядок точек"
-              >
-                <Wand2 size={13} />
-                <span>Re-optimize</span>
-              </Button>
-            )}
-
-            <div className="flex bg-muted rounded-lg p-1 text-xs">
-              <button 
+          <div className="mt-3 flex gap-1 overflow-x-auto scrollbar-thin" role="tablist">
+            {tabs.map(tab => (
+              <button
+                key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={viewMode === tab.id}
+                onClick={() => setViewMode(tab.id)}
                 className={cn(
-                  "px-3 py-1 font-semibold rounded-md transition-all cursor-pointer", 
-                  viewMode === 'quality' ? "bg-card shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
+                  'h-9 px-3 -mb-px border-b-2 text-[13.5px] font-semibold whitespace-nowrap inline-flex items-center gap-1.5 cursor-pointer',
+                  viewMode === tab.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
                 )}
-                onClick={() => setViewMode('quality')}
               >
-                ★ Оценка {qualityScore.overall}/100
+                {tab.label}
               </button>
-              <button 
-                type="button"
-                className={cn(
-                  "px-3 py-1 font-semibold rounded-md transition-all cursor-pointer", 
-                  viewMode === 'stores' ? "bg-card shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setViewMode('stores')}
-              >
-                {t('rdmTabStores', { count: routeStores.length })}
-              </button>
-              <button 
-                type="button"
-                className={cn(
-                  "px-3 py-1 font-semibold rounded-md transition-all cursor-pointer", 
-                  viewMode === 'orders' ? "bg-card shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setViewMode('orders')}
-              >
-                {t('rdmTabOrders', { count: orders.length })}
-              </button>
-              <button 
-                type="button"
-                className={cn(
-                  "px-3 py-1 font-semibold rounded-md transition-all cursor-pointer", 
-                  viewMode === 'dates' ? "bg-card shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setViewMode('dates')}
-              >
-                {t('rdmTabDates', { count: routeDatesGrouped.length })}
-              </button>
-              <button 
-                type="button"
-                className={cn(
-                  "px-3 py-1 font-semibold rounded-md transition-all flex items-center gap-1 cursor-pointer", 
-                  viewMode === 'validation' ? "bg-card shadow-xs text-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
-                onClick={() => setViewMode('validation')}
-              >
-                {validation.status === 'VALID' ? (
-                  <CheckCircle2 size={13} className="text-emerald-500" />
-                ) : validation.status === 'WARNING' ? (
-                  <AlertTriangle size={13} className="text-amber-500" />
-                ) : (
-                  <XCircle size={13} className="text-rose-500" />
-                )}
-                {t('rdmTabAudit', { count: validation.issues.length })}
-              </button>
-            </div>
-            <Button variant="ghost" size="icon" onClick={onClose}><X size={20} /></Button>
+            ))}
           </div>
         </div>
 
-        {/* Distance Banner */}
-        <div className="px-6 py-2.5 border-b bg-muted/20 flex flex-wrap items-center justify-between gap-4 shrink-0 text-xs">
-          <div className="flex flex-wrap items-center gap-5">
-            <div>
-              <span className="text-muted-foreground">Полный круг (Склад → Магазины → Склад): </span>
-              {distInfo.isRealRoad && distInfo.roadDistanceKm !== undefined ? (
-                <span className="font-bold text-foreground text-sm">
-                  {legs.totalRoundTripKm} {t('unitKm')}
-                  {distInfo.roadDurationMin && (
-                    <span className="text-muted-foreground font-normal ml-1">
-                      (~{formatDurationMinutes(distInfo.roadDurationMin)})
-                    </span>
-                  )}
-                </span>
-              ) : (
-                <span className="font-bold text-amber-600 dark:text-amber-400">
-                  {legs.totalRoundTripKm} {t('unitKm')} ({t('straightBadge')})
-                </span>
-              )}
+        {/* The way of the truck: depot, stores, depot */}
+        {orders.length > 0 && (
+          <div className="px-4 sm:px-5 py-3 border-b bg-muted/20 shrink-0">
+            <div className="flex items-center gap-4">
+              <div className="flex-1 flex gap-[2px] h-2" aria-hidden="true">
+                {legParts.map(p => <span key={p.key} className={cn('rounded-full min-w-[6px]', p.cls)} style={{ flexGrow: Math.max(p.km, 0.1), flexBasis: 0 }} />)}
+              </div>
+              <b className="text-[15px] tabular-nums whitespace-nowrap">{km(legs.totalRoundTripKm)}</b>
             </div>
-
-            <div className="flex items-center gap-3 bg-card px-3 py-1 rounded-lg border text-[11px]">
-              <span>
-                <span className="text-muted-foreground">🏭 Склад → 1-й маг.: </span>
-                <b className="text-foreground">{legs.fromWarehouseKm} {t('unitKm')}</b>
-              </span>
-              <span className="text-border">|</span>
-              <span>
-                <span className="text-muted-foreground">🏪 По магазинам: </span>
-                <b className="text-foreground">{legs.betweenStoresKm} {t('unitKm')}</b>
-              </span>
-              <span className="text-border">|</span>
-              <span>
-                <span className="text-muted-foreground">↩ Возврат на склад: </span>
-                <b className="text-primary">{legs.toWarehouseKm} {t('unitKm')}</b>
-              </span>
+            <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-0.5 text-[12.5px] text-muted-foreground tabular-nums">
+              {legParts.map(p => <span key={p.key}>{p.label} <b className="text-foreground font-semibold">{km(p.km)}</b></span>)}
             </div>
-
-            <div>
-              <span className="text-muted-foreground">{t('rdmStraightDistance')} </span>
-              <span className="font-bold text-foreground text-sm">{distInfo.straightDistanceKm} {t('unitKm')}</span>
-            </div>
-
-            <div>
-              <span className="text-muted-foreground">Время рейса: </span>
-              <span className="font-bold text-foreground text-sm" title={`Движение: ${timeBreakdown.drivingMin} мин, Сервис: ${timeBreakdown.serviceMin} мин`}>
-                {timeBreakdown.totalMin} мин
-                <span className="text-[11px] text-muted-foreground font-normal ml-1">
-                  ({timeBreakdown.drivingMin}м движ. + {timeBreakdown.serviceMin}м серв.)
-                </span>
-              </span>
-            </div>
-          </div>
-
-          <div className="text-[11px]">
             {distInfo.isFallback && (
-              <span className="text-amber-600 dark:text-amber-400 font-medium flex items-center gap-1">
-                <AlertTriangle size={13} /> {t('rdmFallbackNotice')}
-              </span>
+              <p className="mt-1.5 text-[12.5px] text-amber-700 dark:text-amber-300 flex items-start gap-1.5">
+                <AlertTriangle size={14} className="shrink-0 mt-0.5" /> {t('rdmStraightNote')}
+              </p>
             )}
           </div>
-        </div>
+        )}
 
         {/* Body content */}
         <div className="flex-1 flex overflow-hidden">
-          <div className="flex-1 overflow-y-auto p-6 scrollbar-thin">
-            {/* QUALITY SCORE & WHY THIS ROUTE & COST MODEL TAB */}
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 scrollbar-thin">
             {viewMode === 'quality' && (
-              <div className="space-y-6">
-                {/* Score Header Card */}
-                <div className="p-5 rounded-2xl border bg-card shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-20 h-20 rounded-2xl bg-primary/10 border-2 border-primary/30 flex flex-col items-center justify-center text-primary">
-                      <span className="text-3xl font-black">{qualityScore.overall}</span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">из 100</span>
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-foreground">Route Quality Score</h3>
-                      <p className="text-xs text-muted-foreground max-w-md mt-0.5">
-                        Многокритериальная оценка качества логистического маршрута на базе геометрии, загрузки, соблюдения окон и плотности.
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Badges */}
-                  <div className="flex flex-wrap gap-2 justify-end">
-                    <span className="px-3 py-1.5 rounded-xl border bg-emerald-500/10 text-emerald-600 border-emerald-500/20 text-xs font-bold">
-                      Объём: {volumePercent}%
-                    </span>
-                    <span className="px-3 py-1.5 rounded-xl border bg-blue-500/10 text-blue-600 border-blue-500/20 text-xs font-bold">
-                      Вес: {weightPercent}%
-                    </span>
-                    <span className="px-3 py-1.5 rounded-xl border bg-primary/10 text-primary border-primary/20 text-xs font-bold">
-                      Стоимость: {costModel.totalCost} AZN
-                    </span>
-                  </div>
-                </div>
-
-                {/* Score Breakdown Bars */}
-                <div className="p-5 rounded-2xl border bg-muted/15 space-y-4">
-                  <h4 className="text-xs font-bold uppercase text-muted-foreground tracking-wider">
-                    Разбивка факторов качества
-                  </h4>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
-                    {[
-                      { label: 'География (Geography)', val: qualityScore.geography, color: 'bg-indigo-500' },
-                      { label: 'Загрузка объёма (Volume)', val: qualityScore.volume, color: 'bg-emerald-500' },
-                      { label: 'Дистанция (Distance)', val: qualityScore.distance, color: 'bg-blue-500' },
-                      { label: 'Длительность рейса (Duration)', val: qualityScore.duration, color: 'bg-sky-500' },
-                                      { label: 'Баланс остановок (Balance)', val: qualityScore.balance, color: 'bg-violet-500' }
-                    ].map((item, qIdx) => (
-                      <div key={`score-item-${item.label}-${qIdx}`} className="p-3 bg-card rounded-xl border space-y-2">
-                        <div className="flex justify-between items-center">
-                          <span className="text-muted-foreground font-medium text-[11px]">{item.label}</span>
-                          <span className="font-bold text-foreground">{item.val} / 100</span>
-                        </div>
-                        <div className="w-full h-2 bg-muted rounded-full overflow-hidden">
-                          <div 
-                            className={cn("h-full transition-all duration-300", item.color)} 
-                            style={{ width: `${item.val}%` }} 
-                          />
-                        </div>
+              <div className="grid gap-x-10 gap-y-7 md:grid-cols-2 text-[13.5px]">
+                <section>
+                  <h3 className="text-[15px] font-bold">{t('rdmScoreTitle')}</h3>
+                  <p className="mt-1 flex items-baseline gap-2"><span className="text-[40px] leading-none font-bold tabular-nums">{qualityScore.overall}</span><span className="text-muted-foreground">{t('rdmScoreOf')}</span></p>
+                  <dl className="mt-3 space-y-2">
+                    {([
+                      ['rdmSGeo', qualityScore.geography], ['rdmSVol', qualityScore.volume], ['rdmSDist', qualityScore.distance],
+                      ['rdmSDur', qualityScore.duration], ['rdmSBal', qualityScore.balance],
+                    ] as const).map(([key, v]) => (
+                      <div key={key} className="grid grid-cols-[minmax(0,1fr)_110px_32px] items-center gap-3">
+                        <dt>{t(key)}</dt>
+                        <dd className="h-1.5 rounded-full bg-muted overflow-hidden"><span className="block h-full rounded-full bg-primary" style={{ width: `${v}%` }} /></dd>
+                        <dd className="text-right font-semibold tabular-nums">{v}</dd>
                       </div>
                     ))}
+                  </dl>
+                </section>
+
+                <section>
+                  <h3 className="text-[15px] font-bold">{t('rdmWhy')}</h3>
+                  <ul className="mt-2 space-y-1.5 leading-snug">
+                    {qualityScore.reasons.map((reason, idx) => <li key={`why-reason-${idx}`} className="pl-3.5 relative before:content-[''] before:absolute before:left-0 before:top-[0.6em] before:w-1.5 before:h-1.5 before:rounded-full before:bg-primary">{reason}</li>)}
+                  </ul>
+                  {isAi && explanation && (
+                    <p className="mt-3 rounded-lg bg-muted/40 px-3 py-2 leading-relaxed text-[13px]">
+                      <b className="block">{t('rdmWhyAi')}</b>{explanation}
+                    </p>
+                  )}
+                </section>
+
+                <section>
+                  <h3 className="text-[15px] font-bold flex justify-between gap-3">{t('rdmTimeTitle')} <span className="tabular-nums">{hm(insight.totalMin)}</span></h3>
+                  <div className="mt-2.5 flex gap-[2px] h-2" aria-hidden="true">
+                    <span className="rounded-full bg-primary" style={{ flexGrow: Math.max(1, insight.drivingMin), flexBasis: 0 }} />
+                    <span className="rounded-full bg-primary/35" style={{ flexGrow: Math.max(1, insight.serviceMin), flexBasis: 0 }} />
                   </div>
-                </div>
+                  <p className="mt-2 flex justify-between gap-3"><span>{t('rdmTimeDrive')}</span><b className="tabular-nums">{hm(insight.drivingMin)}</b></p>
+                  <p className="mt-1 flex justify-between gap-3">
+                    <span>{t('rdmTimeServe')} <span className="text-muted-foreground">{t('rdmTimeServeHow', { n: insight.stopsCount, m: limits.serviceTimeMinutes ?? 10 })}</span></span>
+                    <b className="tabular-nums">{hm(insight.serviceMin)}</b>
+                  </p>
+                </section>
 
-                {/* WHY THIS ROUTE Explanation (Requirement 11) */}
-                <div className="p-5 rounded-2xl border border-primary/30 bg-primary/5 space-y-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-primary">
-                    <Sparkles size={18} />
-                    <span>WHY THIS ROUTE? — Обоснование выбора маршрута</span>
-                  </div>
-                  <div className="space-y-2 text-xs text-foreground pl-1">
-                    {qualityScore.reasons.map((reason, idx) => (
-                      <div key={`why-reason-${idx}`} className="flex items-start gap-2">
-                        <span className="text-primary font-bold">•</span>
-                        <span>{reason}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* TIME DURATION BREAKDOWN (Requirement 3: Driving + Waiting + Service = Total) */}
-                <div className="p-5 rounded-2xl border bg-card space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                      <Clock size={18} className="text-sky-500" />
-                      <span>Баланс времени рейса (Total Duration = Driving + Service)</span>
-                    </div>
-                    <span className="text-xs font-black text-foreground">
-                      Итого: {timeBreakdown.totalMin} мин ({formatDurationMinutes(timeBreakdown.totalMin)})
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-1">
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Navigation size={12} className="text-sky-500" /> Движение (Driving):
-                      </span>
-                      <div className="text-base font-bold text-foreground">{timeBreakdown.drivingMin} мин</div>
-                      <span className="text-[10px] text-muted-foreground">Чистое время в пути</span>
-                    </div>
-
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Package size={12} className="text-purple-500" /> Сервис (Service):
-                      </span>
-                      <div className="text-base font-bold text-foreground">{timeBreakdown.serviceMin} мин</div>
-                      <span className="text-[10px] text-muted-foreground">{orders.length} остановок × {limits.serviceTimeMinutes || 10} мин</span>
-                    </div>
-
-                    <div className="p-3 rounded-xl border bg-primary/10 border-primary/20 space-y-1">
-                      <span className="text-[11px] text-primary font-bold flex items-center gap-1">
-                        <CheckCircle2 size={12} /> Итоговая длительность:
-                      </span>
-                      <div className="text-base font-black text-primary">{timeBreakdown.totalMin} мин</div>
-                      <span className="text-[10px] text-primary/80">Сумма всех компонентов</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* COST MODEL BREAKDOWN (Requirement 13) */}
-                <div className="p-5 rounded-2xl border bg-card space-y-3 shadow-xs">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-                      <DollarSign size={18} className="text-emerald-600" />
-                      <span>Экономическая модель рейса (Cost Model)</span>
-                    </div>
-                    <span className="text-xs font-bold text-emerald-600">
-                      Итого: {costModel.totalCost} AZN
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs pt-1">
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Fuel size={12} /> Топливо:
-                      </span>
-                      <div className="text-base font-bold text-foreground">{costModel.fuelCost} AZN</div>
-                      <span className="text-[10px] text-muted-foreground">({distInfo.roadDistanceKm || 0} км × {limits.costModel?.fuelCostPerKm ?? 0.45})</span>
-                    </div>
-
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <UserCheck size={12} /> Водитель:
-                      </span>
-                      <div className="text-base font-bold text-foreground">{costModel.driverCost} AZN</div>
-                      <span className="text-[10px] text-muted-foreground">({((distInfo.roadDurationMin || 180)/60).toFixed(1)} ч × {limits.costModel?.driverCostPerHour ?? 8} AZN)</span>
-                    </div>
-
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <Truck size={12} /> Фикс. авто:
-                      </span>
-                      <div className="text-base font-bold text-foreground">{costModel.vehicleCost} AZN</div>
-                      <span className="text-[10px] text-muted-foreground">Амортизация и подача</span>
-                    </div>
-
-                    <div className="p-3 rounded-xl border bg-muted/20 space-y-1">
-                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
-                        <DollarSign size={12} /> Сборы / Толл:
-                      </span>
-                      <div className="text-base font-bold text-foreground">{costModel.tollCost} AZN</div>
-                      <span className="text-[10px] text-muted-foreground">Платные участки</span>
-                    </div>
-                  </div>
-                </div>
+                <section>
+                  <h3 className="text-[15px] font-bold flex justify-between gap-3">{t('rdmCostTitle')} {costs && <span className="tabular-nums">{num(costs.total)} ₼</span>}</h3>
+                  {!costs && <p className="mt-1.5 text-muted-foreground">{t('mnNone')}</p>}
+                  {costs?.parts.map(part => (
+                    <p key={part.key} className="mt-1.5 flex justify-between gap-3">
+                      <span>{t(costName[part.key])} <span className="text-muted-foreground tabular-nums">{costHow(part)}</span></span>
+                      <b className="tabular-nums">{num(part.sum, 1)}</b>
+                    </p>
+                  ))}
+                </section>
               </div>
             )}
 
-            {/* STORES LIST TAB (WITH REORDERING & LOCKING) */}
+            {/* Stores in the order of the trip: move up and down, keep on this truck, send to another route */}
             {viewMode === 'stores' && (
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-1">
-                  <div className="p-2.5 bg-muted/40 rounded-xl border border-dashed border-red-500/40 text-xs font-bold text-red-600 dark:text-red-400 flex items-center gap-3">
-                    <span>{t('rdmWarehouseStart')}</span>
-                    {orders.length > 0 && (
-                      <Badge className="bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 text-[10px]">
-                        Выезд к 1-му магазину: {legs.fromWarehouseKm} {t('unitKm')}
-                      </Badge>
-                    )}
-                  </div>
-                  <span className="text-[11px] text-muted-foreground">
-                    Используйте стрелки для ручного изменения порядка или выберите целевой маршрут для переноса.
-                  </span>
-                </div>
-
-                {routeStores.map((store, i) => {
-                  const firstOrder = store.orders[0];
-                  const isStoreLocked = Boolean(firstOrder && limits.lockedStops && limits.lockedStops[firstOrder.id]);
-                  const otherRoutes = allRoutes.filter(r => r.id !== route.id);
-                  const storeLeg = legs.storeLegs[i];
-
-                  return (
-                    <div 
-                      key={`route-store-${store.name || 'store'}-${i}`} 
-                      className={cn(
-                        "p-3.5 bg-card border rounded-xl shadow-xs flex items-center justify-between gap-4 transition-all",
-                        isStoreLocked && "border-amber-500/50 bg-amber-500/5"
-                      )}
-                    >
-                      <div className="space-y-1 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-xs">{i + 1}. {store.name}</span>
-                          <Badge className="bg-primary/10 text-primary text-[10px]">{store.region}</Badge>
-                          {storeLeg && (
-                            <Badge className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 text-[10px]">
-                              <Navigation size={9} className="mr-1 inline" />
-                              {storeLeg.fromName} → {store.name}: +{storeLeg.distanceKm} {t('unitKm')} (пройдено: {storeLeg.cumulativeKm} {t('unitKm')})
-                            </Badge>
-                          )}
-                          {isStoreLocked && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center gap-0.5">
-                              <Lock size={9} /> Закреплен
-                            </span>
+              <div>
+                <p className="pb-2 text-[13px] text-muted-foreground">{t('rdmMoveHint')}</p>
+                <ol className="border rounded-xl divide-y overflow-hidden">
+                  {routeStores.map((store, i) => {
+                    const firstOrder = store.orders[0];
+                    const isStoreLocked = Boolean(firstOrder && limits.lockedStops && limits.lockedStops[firstOrder.id]);
+                    const otherRoutes = allRoutes.filter(r => r.id !== route.id);
+                    const storeLeg = legs.storeLegs[i];
+                    const step = 'h-6 w-7 grid place-items-center rounded-md border bg-background hover:bg-muted disabled:opacity-30 disabled:pointer-events-none cursor-pointer';
+                    return (
+                      <li key={`route-store-${store.name || 'store'}-${i}`} className={cn('px-3 py-2.5 bg-card flex flex-wrap items-center gap-x-4 gap-y-2', isStoreLocked && 'bg-amber-500/5')}>
+                        <span className="w-6 text-right text-[14px] font-bold tabular-nums text-muted-foreground">{i + 1}</span>
+                        <div className="flex-1 min-w-[190px]">
+                          <p className="text-[14px] font-semibold leading-snug">
+                            {store.name}
+                            {store.region && <span className="ml-2 font-normal text-[12.5px] text-muted-foreground">{store.region}</span>}
+                            {isStoreLocked && <span className="ml-2 inline-flex items-center gap-1 text-[12px] font-semibold text-amber-700 dark:text-amber-300"><Lock size={11} /> {t('rdmPinned')}</span>}
+                          </p>
+                          <p className="text-[12.5px] text-muted-foreground tabular-nums">
+                            {storeLeg && <>{t(i === 0 ? 'rdmLegFromDepot' : 'rdmLegStep', { km: num(storeLeg.distanceKm, 1), sum: num(storeLeg.cumulativeKm, 1) })}. </>}
+                            {store.orders.map(o => o.orderNumber).join(', ')}
+                          </p>
+                          {store.orders.some(o => o.stopType || o.splitPart) && (
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {store.orders.filter(o => o.stopType).map(o => <TransferBadge key={`tb-${o.id}`} order={o} />)}
+                              {store.orders.filter(o => o.splitPart).map(o => <SplitBadge key={`sb-${o.id}`} order={o} />)}
+                            </div>
                           )}
                         </div>
-                        <div className="text-[11px] text-muted-foreground">
-                          {t('navOrders')}: {store.orders.length} ({store.orders.map(o => o.orderNumber).join(', ')})
+                        <span className="text-[13px] tabular-nums whitespace-nowrap">{num(store.volume, 1)} {t('unitM3')}, {num(store.weight)} {t('unitKg')}</span>
+                        <div className="flex items-center gap-1.5">
+                          <button type="button" className={step} disabled={i === 0 || !onUpdateRouteOrders} onClick={() => handleMoveStoreOrder(store.name, 'up')} title={t('rdmUp')} aria-label={t('rdmUp')}><ChevronUp size={14} /></button>
+                          <button type="button" className={step} disabled={i === routeStores.length - 1 || !onUpdateRouteOrders} onClick={() => handleMoveStoreOrder(store.name, 'down')} title={t('rdmDown')} aria-label={t('rdmDown')}><ChevronDown size={14} /></button>
+                          {onToggleLockStore && firstOrder && (
+                            <button type="button" onClick={() => onToggleLockStore(firstOrder.id, route.id)} aria-pressed={isStoreLocked} title={t(isStoreLocked ? 'rdmUnpin' : 'rdmPin')} aria-label={t(isStoreLocked ? 'rdmUnpin' : 'rdmPin')} className={cn(step, isStoreLocked && 'border-amber-500 text-amber-700 dark:text-amber-300 bg-amber-500/15')}>
+                              {isStoreLocked ? <Lock size={13} /> : <Unlock size={13} />}
+                            </button>
+                          )}
+                          {otherRoutes.length > 0 && onMoveOrdersToRoute && (
+                            <select
+                              defaultValue=""
+                              aria-label={t('rdmMoveTo')}
+                              onChange={(e) => { if (e.target.value) { handleMoveStoreToAnotherRoute(store.name, e.target.value); e.target.value = ''; } }}
+                              className="h-7 max-w-[170px] text-[12.5px] rounded-md border border-input bg-background px-2 cursor-pointer"
+                            >
+                              <option value="" disabled>{t('rdmMoveTo')}</option>
+                              {otherRoutes.map((or, orIdx) => <option key={`move-to-${or.id || 'route'}-${orIdx}`} value={or.id}>{or.driverName ? `${or.name}, ${or.driverName}` : or.name} ({or.orderIds.length})</option>)}
+                            </select>
+                          )}
                         </div>
-                        {store.orders.some(o => o.stopType || o.splitPart) && (
-                          <div className="flex flex-wrap gap-1">
-                            {store.orders.filter(o => o.stopType).map(o => <TransferBadge key={`tb-${o.id}`} order={o} />)}
-                            {store.orders.filter(o => o.splitPart).map(o => <SplitBadge key={`sb-${o.id}`} order={o} />)}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Manual Reordering & Moving Controls */}
-                      <div className="flex items-center gap-2 shrink-0">
-                        {/* Up / Down Reorder buttons */}
-                        <div className="flex flex-col gap-0.5">
-                          <button
-                            type="button"
-                            disabled={i === 0 || !onUpdateRouteOrders}
-                            onClick={() => handleMoveStoreOrder(store.name, 'up')}
-                            className="p-1 rounded bg-muted/60 hover:bg-muted disabled:opacity-30 cursor-pointer transition-colors"
-                            title="Переместить вверх"
-                          >
-                            <ChevronUp size={12} />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={i === routeStores.length - 1 || !onUpdateRouteOrders}
-                            onClick={() => handleMoveStoreOrder(store.name, 'down')}
-                            className="p-1 rounded bg-muted/60 hover:bg-muted disabled:opacity-30 cursor-pointer transition-colors"
-                            title="Переместить вниз"
-                          >
-                            <ChevronDown size={12} />
-                          </button>
-                        </div>
-
-                        {/* Lock Stop button (Requirement 8) */}
-                        {onToggleLockStore && firstOrder && (
-                          <button
-                            type="button"
-                            onClick={() => onToggleLockStore(firstOrder.id, route.id)}
-                            className={cn(
-                              "p-1.5 rounded-lg border text-xs flex items-center gap-1 cursor-pointer transition-colors",
-                              isStoreLocked
-                                ? "bg-amber-500/15 border-amber-500 text-amber-600"
-                                : "bg-muted/30 border-input text-muted-foreground hover:text-foreground"
-                            )}
-                            title={isStoreLocked ? "Разблокировать точку" : "Зафиксировать магазин за этим авто (Locked Stop)"}
-                          >
-                            {isStoreLocked ? <Lock size={13} /> : <Unlock size={13} />}
-                          </button>
-                        )}
-
-                        {/* Move to another route dropdown (Requirement 10) */}
-                        {otherRoutes.length > 0 && onMoveOrdersToRoute && (
-                          <select
-                            defaultValue=""
-                            onChange={(e) => {
-                              if (e.target.value) {
-                                handleMoveStoreToAnotherRoute(store.name, e.target.value);
-                                e.target.value = '';
-                              }
-                            }}
-                            className="h-7 text-[11px] rounded-lg border border-input bg-background px-2 font-medium cursor-pointer"
-                            title="Перенести магазин в другой маршрут"
-                          >
-                            <option value="" disabled>В другой маршрут...</option>
-                            {otherRoutes.map((or, orIdx) => (
-                              <option key={`move-to-${or.id || 'route'}-${orIdx}`} value={or.id}>
-                                → {or.name} ({or.orderIds.length} заказов)
-                              </option>
-                            ))}
-                          </select>
-                        )}
-
-                        <div className="text-right text-xs min-w-[90px]">
-                          <div className="font-semibold text-foreground">{Math.ceil(store.volume)} {t('unitM3')} / {Math.ceil(store.weight)} {t('unitKg')}</div>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-
-                <div className="p-2.5 bg-muted/40 rounded-xl border border-dashed border-red-500/40 text-xs font-bold text-red-600 dark:text-red-400 flex flex-wrap items-center justify-between gap-2">
-                  <span>{t('rdmWarehouseEnd')}</span>
-                  {orders.length > 0 && (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge className="bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30 text-[10px]">
-                        Возврат ({legs.returnLeg.fromName} → Склад): +{legs.toWarehouseKm} {t('unitKm')}
-                      </Badge>
-                      <Badge className="bg-primary/15 text-primary border border-primary/30 text-[10px] font-bold">
-                        Итого по кругу (Склад → Магазины → Склад): {legs.totalRoundTripKm} {t('unitKm')}
-                      </Badge>
-                    </div>
-                  )}
-                </div>
+                      </li>
+                    );
+                  })}
+                  <li className="px-3 py-2.5 bg-muted/30 flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+                    <span className="pl-10 text-muted-foreground">{t('rdmLegBack')} <b className="text-foreground tabular-nums">{km(legs.toWarehouseKm)}</b></span>
+                    <b className="tabular-nums">{t('rdmLoop', { km: num(legs.totalRoundTripKm, 1) })}</b>
+                  </li>
+                </ol>
               </div>
             )}
 
@@ -805,16 +468,16 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                         <SplitBadge order={o} />
                         {o.shippingDate && (
                           <span className="text-[10px] text-primary bg-primary/10 px-1.5 py-0.2 rounded font-bold">
-                            📅 {o.shippingDate}
+                            {o.shippingDate}
                           </span>
                         )}
                       </div>
                       <div className="text-[11px] text-muted-foreground mt-0.5">
-                        {o.region} • {t('formCode')}: {o.code} • {t('optTimeWindow')}: {o.timeSlot}
+                        {[o.region, `${t('formCode')} ${o.code}`, o.timeSlot].filter(Boolean).join(', ')}
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="font-bold">{o.stopType === 'pickup' ? `+${Math.ceil(o.transferVolume || 0)} ${t('unitM3')} • +${Math.ceil(o.transferWeight || 0)} ${t('unitKg')}` : `${Math.ceil(o.volume)} ${t('unitM3')} • ${Math.ceil(o.weight)} ${t('unitKg')}`}</div>
+                      <div className="font-bold">{o.stopType === 'pickup' ? `+${num(o.transferVolume || 0, 1)} ${t('unitM3')}, +${num(o.transferWeight || 0)} ${t('unitKg')}` : `${num(o.volume, 1)} ${t('unitM3')}, ${num(o.weight)} ${t('unitKg')}`}</div>
                       <div className="text-[10px] text-muted-foreground">Sətir: {o.satir}</div>
                     </div>
                   </div>
@@ -827,9 +490,9 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                 {routeDatesGrouped.map((group, gIdx) => (
                   <div key={`route-date-grp-${group.date || 'date'}-${gIdx}`} className="p-4 bg-card border rounded-xl shadow-xs space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm text-foreground">📅 {group.date}</span>
+                      <span className="font-bold text-sm text-foreground">{group.date}</span>
                       <span className="text-xs text-muted-foreground">
-                        {group.orders.length} {t('navOrders').toLowerCase()} ({group.stores.size} {t('rdmTabStores', { count: '' }).trim()}) • {Math.ceil(group.weight)} {t('unitKg')} • {Math.ceil(group.volume)} {t('unitM3')}
+                        {t('rdmTabStores', { count: group.stores.size })}, {t('rdmTabOrders', { count: group.orders.length }).toLowerCase()}, {num(group.weight)} {t('unitKg')}, {num(group.volume, 1)} {t('unitM3')}
                       </span>
                     </div>
                     <div className="text-xs text-muted-foreground pl-4 border-l-2 border-primary/40 space-y-1">
@@ -871,7 +534,9 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                     <div className="text-xs text-muted-foreground">{t('rdmAllCorrectDesc')}</div>
                   </div>
                 ) : (
-                  validation.issues.map((issue, idx) => (
+                  validation.issues.map((issue, idx) => {
+                    const said = issueText({ t, num }, issue);
+                    return (
                     <div 
                       key={`rdm-issue-${issue.severity}-${idx}`} 
                       className={cn(
@@ -887,11 +552,12 @@ export const RouteDetailsModal: React.FC<RouteDetailsModalProps> = ({
                         <AlertTriangle size={18} className="text-amber-500 shrink-0 mt-0.5" />
                       )}
                       <div>
-                        <div className="font-bold">{issue.message}</div>
-                        {issue.detail && <div className="text-[11px] opacity-85 mt-0.5">{issue.detail}</div>}
+                        <div className="font-bold">{said.title}</div>
+                        {said.how && <div className="opacity-85 mt-0.5">{said.how}</div>}
                       </div>
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
             )}

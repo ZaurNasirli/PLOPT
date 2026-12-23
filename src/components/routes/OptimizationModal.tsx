@@ -76,7 +76,7 @@ export const OptimizationModal: React.FC<OptimizationModalProps> = ({
 
   if (isLoading) {
     return (
-      <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
         <div className="bg-background border rounded-2xl shadow-2xl p-8 flex flex-col items-center gap-4">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
           <p className="font-bold">{t('optModalLoadingMatrix')}</p>
@@ -89,7 +89,7 @@ export const OptimizationModal: React.FC<OptimizationModalProps> = ({
   const originalDist = versions.find(v => v.key === 'current')?.distance || route.distance;
 
   return (
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div className="fixed inset-0 z-[3050] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <motion.div 
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -103,7 +103,7 @@ export const OptimizationModal: React.FC<OptimizationModalProps> = ({
             <div>
               <h2 className="text-xl font-bold">{t('optModalTitle')}</h2>
               <p className="text-sm text-muted-foreground">
-                {t('optModalPointsSubtitle', { name: route.name, count: orders.length })} • Склад → Магазины → Склад
+                {t('optModalPointsSubtitle', { name: route.name, count: orders.length })}
               </p>
             </div>
           </div>

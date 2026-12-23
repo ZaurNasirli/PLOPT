@@ -12,6 +12,20 @@ export interface RouteValidationIssue {
   message: string;
   detail?: string;
   orderId?: string;
+  /** the same in the language of the app: text key and its values, see issueText() */
+  say?: IssueSay;
+  how?: IssueSay;
+}
+
+export type IssueSay = [key: string, params?: Record<string, string | number>];
+
+/** What the check says, in the language of the app */
+export function issueText(
+  text: { t: (key: string, params?: Record<string, string | number>) => string; num: (v: number, digits?: number) => string },
+  issue: RouteValidationIssue
+): { title: string; how?: string } {
+  const say = (s: IssueSay) => text.t(s[0], Object.fromEntries(Object.entries(s[1] ?? {}).map(([k, v]) => [k, typeof v === 'number' ? text.num(v, 1) : v])));
+  return { title: issue.say ? say(issue.say) : issue.message, how: issue.how ? say(issue.how) : issue.say ? undefined : issue.detail };
 }
 
 export interface RouteValidationResult {
@@ -113,7 +127,9 @@ export function validateSingleRoute(
         severity: 'ERROR',
         message: `Неизвестный заказ в маршруте: ID ${id}`,
         detail: 'Заказ отсутствует в основном списке заказов',
-        orderId: id
+        orderId: id,
+        say: ['rvaUnknown'],
+        how: ['rvaUnknownHow', { id }]
       });
     }
   }
@@ -123,7 +139,8 @@ export function validateSingleRoute(
     issues.push({
       code: 'EMPTY_ROUTE',
       severity: 'WARNING',
-      message: 'Маршрут не содержит ни одного заказа'
+      message: 'Маршрут не содержит ни одного заказа',
+      say: ['rvaEmpty']
     });
   }
 
@@ -139,6 +156,10 @@ export function validateSingleRoute(
   const { w: totalWeight, v: totalVolume } = peakLoad(routeOrders);
   const storeNames = new Set(routeOrders.map(o => o.customerName));
 
+  const allowed = Math.round((loadToleranceRatio(limits) - 1) * 100);
+  const weightFact: IssueSay = ['rvaWeightFact', { load: Math.round(totalWeight), max: Math.round(maxWeight), p: allowed }];
+  const volumeFact: IssueSay = ['rvaVolumeFact', { load: Math.round(totalVolume * 10) / 10, max: Math.round(maxVolume * 10) / 10, p: allowed }];
+
   // Weight check with consistent tolerance
   let weightOk = true;
   if (effectiveMaxWeight > 0 && totalWeight > effectiveMaxWeight) {
@@ -148,7 +169,9 @@ export function validateSingleRoute(
       code: 'WEIGHT_OVERLOAD',
       severity: 'ERROR',
       message: `Перегруз по весу на ${overload} кг (сверх допуска ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
-      detail: `Факт: ${Math.round(totalWeight)} кг, Лимит: ${Math.round(maxWeight)} кг ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`
+      detail: `Факт: ${Math.round(totalWeight)} кг, Лимит: ${Math.round(maxWeight)} кг ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`,
+      say: ['rvaWeightOver', { n: overload }],
+      how: weightFact
     });
   } else if (maxWeight > 0 && totalWeight > maxWeight) {
     // Within the allowed overload: warning, NOT error
@@ -156,7 +179,9 @@ export function validateSingleRoute(
       code: 'WEIGHT_TOLERANCE_WARNING',
       severity: 'WARNING',
       message: `Загрузка по весу ${Math.round((totalWeight / maxWeight) * 100)}% (в пределах допустимого перегруза ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
-      detail: `Факт: ${Math.round(totalWeight)} кг, Базовый лимит: ${Math.round(maxWeight)} кг`
+      detail: `Факт: ${Math.round(totalWeight)} кг, Базовый лимит: ${Math.round(maxWeight)} кг`,
+      say: ['rvaWeightNear'],
+      how: weightFact
     });
   }
 
@@ -169,7 +194,9 @@ export function validateSingleRoute(
       code: 'VOLUME_OVERLOAD',
       severity: 'ERROR',
       message: `Перегруз по объему на ${overload} м³ (сверх допуска ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
-      detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Лимит: ${Math.round(maxVolume * 10) / 10} м³ ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`
+      detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Лимит: ${Math.round(maxVolume * 10) / 10} м³ ${effectiveCap.truckName ? `(${effectiveCap.truckName})` : ''}`,
+      say: ['rvaVolumeOver', { n: overload }],
+      how: volumeFact
     });
   } else if (maxVolume > 0 && totalVolume > maxVolume) {
     // Within the allowed overload: warning, NOT error
@@ -177,7 +204,9 @@ export function validateSingleRoute(
       code: 'VOLUME_TOLERANCE_WARNING',
       severity: 'WARNING',
       message: `Загрузка по объему ${Math.round((totalVolume / maxVolume) * 100)}% (в пределах допустимого перегруза ${Math.round((loadToleranceRatio(limits) - 1) * 100)}%)`,
-      detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Базовый лимит: ${Math.round(maxVolume * 10) / 10} м³`
+      detail: `Факт: ${Math.round(totalVolume * 10) / 10} м³, Базовый лимит: ${Math.round(maxVolume * 10) / 10} м³`,
+      say: ['rvaVolumeNear'],
+      how: volumeFact
     });
   }
 
@@ -186,7 +215,9 @@ export function validateSingleRoute(
     issues.push({
       code: 'MAX_STOPS_EXCEEDED',
       severity: 'WARNING',
-      message: `Превышен лимит магазинов (${storeNames.size} из ${limits.maxCustomers})`
+      message: `Превышен лимит магазинов (${storeNames.size} из ${limits.maxCustomers})`,
+      say: ['rvaStops'],
+      how: ['rvaStopsFact', { n: storeNames.size, max: limits.maxCustomers }]
     });
   }
 
@@ -201,7 +232,9 @@ export function validateSingleRoute(
         severity: 'ERROR',
         message: `Некорректные координаты заказа "${o.orderNumber}" (${o.customerName})`,
         detail: coordCheck.reason,
-        orderId: o.id
+        orderId: o.id,
+        say: ['rvaPlace', { name: o.customerName }],
+        how: ['rvaPlaceHow', { order: String(o.orderNumber) }]
       });
     }
   }
@@ -221,7 +254,9 @@ export function validateSingleRoute(
           severity: 'ERROR',
           message: `Дубликат: заказ "${o?.orderNumber || orderId}" назначен в ${assignedIn.length} маршрута(ов)`,
           detail: `В маршрутах: ${assignedIn.join(', ')}`,
-          orderId
+          orderId,
+          say: ['rvaTwice', { order: String(o?.orderNumber || orderId) }],
+          how: ['rvaList', { list: assignedIn.join(', ') }]
         });
       }
     }
@@ -240,7 +275,9 @@ export function validateSingleRoute(
             severity: 'ERROR',
             message: `Несовместимый транспорт для заказа "${o.orderNumber}"`,
             detail: `Требуется авто ранга ≤ ${allowedTruck.name}, назначен: ${assignedTruck.name}`,
-            orderId: o.id
+            orderId: o.id,
+            say: ['rvaTruck', { order: String(o.orderNumber) }],
+            how: ['rvaTruckHow', { allowed: allowedTruck.name, truck: assignedTruck.name }]
           });
         }
       }
@@ -256,7 +293,9 @@ export function validateSingleRoute(
       code: 'MULTIPLE_SHIPPING_DATES',
       severity: 'WARNING',
       message: `В маршруте объединены разные даты доставки (${distinctDates.length})`,
-      detail: distinctDates.join(', ')
+      detail: distinctDates.join(', '),
+      say: ['rvaDates'],
+      how: ['rvaList', { list: distinctDates.join(', ') }]
     });
   }
 
@@ -269,7 +308,9 @@ export function validateSingleRoute(
       code: 'STRAIGHT_DISTANCE_FALLBACK',
       severity: 'WARNING',
       message: 'Реальное дорожное расстояние недоступно',
-      detail: `Используется расчетное расстояние по прямой: ${distInfo.straightDistanceKm} км`
+      detail: `Используется расчетное расстояние по прямой: ${distInfo.straightDistanceKm} км`,
+      say: ['rvaRoad'],
+      how: ['rvaRoadHow', { km: distInfo.straightDistanceKm }]
     });
   }
 
@@ -345,7 +386,8 @@ export function validateRoutePlan(
     globalIssues.push({
       code: 'GLOBAL_DUPLICATES',
       severity: 'ERROR',
-      message: `Обнаружено ${duplicateOrdersCount} заказов, назначенных в несколько маршрутов одновременно!`
+      message: `Обнаружено ${duplicateOrdersCount} заказов, назначенных в несколько маршрутов одновременно!`,
+      say: ['rvaAllTwice', { n: duplicateOrdersCount }]
     });
   }
 
@@ -359,7 +401,9 @@ export function validateRoutePlan(
       code: 'UNASSIGNED_ORDERS',
       severity: 'INFO',
       message: `${unassignedCount} заказов не распределены по маршрутам`,
-      detail: `Всего заказов: ${orders.length}, распределено: ${allAssignedIds.size}`
+      detail: `Всего заказов: ${orders.length}, распределено: ${allAssignedIds.size}`,
+      say: ['rvaLoose', { n: unassignedCount }],
+      how: ['rvaLooseHow', { all: orders.length, in: orders.length - unassignedCount }]
     });
   }
 

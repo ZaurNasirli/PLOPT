@@ -318,17 +318,3 @@ export function applyNavDetailsToRoute(
     durationMinutes: route.durationMinutes
   };
 }
-
-/**
- * Formats duration in minutes into a readable Russian string (e.g. "1 ч 25 мин" or "45 мин").
- */
-export function formatDurationMinutes(minutes?: number): string {
-  if (!minutes || minutes <= 0) return '—';
-  const total = Math.round(minutes); // round first so 59.6 min doesn't become "0 ч 60 мин"
-  const hours = Math.floor(total / 60);
-  const mins = total % 60;
-  if (hours > 0) {
-    return `${hours} ч ${mins > 0 ? `${mins} мин` : ''}`.trim();
-  }
-  return `${mins} мин`;
-}

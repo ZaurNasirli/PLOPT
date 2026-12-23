@@ -83,7 +83,7 @@ export const BarriersPanel: React.FC<BarriersPanelProps> = ({
         <div className="space-y-1 p-2 rounded-lg border bg-card">
           <div className="flex justify-between text-[11px]">
             <span className="text-muted-foreground">{t('barrierZoneRadius')}</span>
-            <span className="font-bold">{zoneRadius} м</span>
+            <span className="font-bold">{zoneRadius} {t('unitM')}</span>
           </div>
           <input
             type="range"
@@ -184,7 +184,7 @@ export const BarriersPanel: React.FC<BarriersPanelProps> = ({
                   <div className="text-xs font-semibold truncate" title={b.name}>{b.name}</div>
                 )}
                 <div className="text-[10px] text-muted-foreground">
-                  {kindLabel(b)}{b.kind === 'zone' && b.radiusMeters ? ` · ${b.radiusMeters} м` : ''}{b.createdAt ? ` · ${b.createdAt}` : ''}
+                  {[kindLabel(b), b.kind === 'zone' && b.radiusMeters ? `${b.radiusMeters} ${t('unitM')}` : '', b.createdAt].filter(Boolean).join(', ')}
                 </div>
               </div>
               <div className="flex items-center gap-0.5 shrink-0">

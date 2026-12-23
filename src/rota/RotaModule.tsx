@@ -87,6 +87,12 @@ const RotaModule: React.FC = () => {
 
   useEffect(() => writePref('rota_skin', skin), [skin]);
   useEffect(() => writePref('rota_tab', tab), [tab]);
+  // the quick search of the app opens a tab by name
+  useEffect(() => {
+    const on = (e: Event) => { const next = (e as CustomEvent<RotaTab>).detail; if (TABS.includes(next)) setTab(next); };
+    window.addEventListener('ritm-open-tab', on);
+    return () => window.removeEventListener('ritm-open-tab', on);
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 3500);
