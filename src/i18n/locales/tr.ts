@@ -1179,7 +1179,7 @@ export const tr = {
   qaRitm_scenarios: "Ritm: senaryolar",
   qaRitm_report: "Ritm: rapor",
   design_magistral: "Otoyol",
-  lookTitle: "Planora'nın görünümü yenilendi",
+  lookTitle: "PL-Opt: yeni görünüm",
   lookText: "Renkler ve yazı tipi yol tabelalarından alındı: numaralar ve saatler bir bakışta okunur. Görünümü istediğiniz zaman «{b}» düğmesiyle değiştirebilirsiniz.",
   lookKeep: "Yenisi kalsın",
   lookBack: "Eski görünüme dön",

@@ -1179,7 +1179,7 @@ export const az = {
   qaRitm_scenarios: "Ritm: ssenarilər",
   qaRitm_report: "Ritm: hesabat",
   design_magistral: "Magistral",
-  lookTitle: "Planora-nın görünüşü yeniləndi",
+  lookTitle: "PL-Opt: yeni görünüş",
   lookText: "Rənglər və şrift yol nişanlarından götürülüb: nömrələr və vaxt bir baxışda oxunur. Görünüşü istənilən vaxt «{b}» düyməsi ilə dəyişmək olar.",
   lookKeep: "Yenisi qalsın",
   lookBack: "Əvvəlki görünüşü qaytar",

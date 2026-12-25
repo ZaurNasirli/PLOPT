@@ -1179,7 +1179,7 @@ export const en = {
   qaRitm_scenarios: "Ritm: scenarios",
   qaRitm_report: "Ritm: report",
   design_magistral: "Highway",
-  lookTitle: "Planora has a new look",
+  lookTitle: "PL-Opt has a new look",
   lookText: "Colours and lettering come from road signs, so numbers and times read at a glance. Change the look any time with the “{b}” button.",
   lookKeep: "Keep the new look",
   lookBack: "Bring the old look back",

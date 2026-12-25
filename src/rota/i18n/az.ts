@@ -47,7 +47,7 @@ export const az: RotaDict = {
     undo: 'Geri al (Ctrl+Z)',
     redo: 'Təkrarla (Ctrl+Y)',
     skin: 'Görünüş',
-    skinPlopt: 'Planora',
+    skinPlopt: 'PL-Opt',
     skinLogisticPro: 'LogistikPro',
     stores: '{n} mağaza',
     importedAt: 'yüklənib {date}',

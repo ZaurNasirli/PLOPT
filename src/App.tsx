@@ -4033,7 +4033,7 @@ export default function App() {
       {design === 'vedomost' && (
       <nav aria-label={t('railModules')} className="h-12 shrink-0 bg-nav text-nav-foreground flex items-center gap-1 pl-5 pr-3 z-[2100]">
         <button type="button" onClick={() => setCurrentPage('home')} title={t('homePage')}
-          className="font-display text-[16px] font-semibold tracking-tight mr-5 cursor-pointer text-white">Planora</button>
+          className="font-display text-[16px] font-semibold tracking-tight mr-5 whitespace-nowrap cursor-pointer text-white">PL-Opt</button>
         {railModules.map(({ page, icon: Icon, label }) => (
           <button key={page} type="button" onClick={() => setCurrentPage(page)} aria-current={currentPage === page ? 'page' : undefined}
             className={cn('relative h-12 px-3 inline-flex items-center gap-1.5 text-[13px] cursor-pointer transition-colors',

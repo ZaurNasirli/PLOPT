@@ -1179,7 +1179,7 @@ export const ru = {
   qaRitm_scenarios: "Ritm: сценарии",
   qaRitm_report: "Ritm: отчёт",
   design_magistral: "Магистраль",
-  lookTitle: "У Planora новый вид",
+  lookTitle: "У PL-Opt новый вид",
   lookText: "Цвета и шрифт взяты у дорожных знаков: номера и время читаются с одного взгляда. Сменить вид можно всегда, кнопка «{b}».",
   lookKeep: "Оставить новый",
   lookBack: "Вернуть прежний вид",

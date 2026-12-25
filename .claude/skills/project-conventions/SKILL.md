@@ -1,10 +1,10 @@
 ---
 name: project-conventions
-description: Правила проекта Planora (Yol, Ritm, Proqnoz, Магазины): что нельзя трогать, как коммитить, где лежит код модулей и переводы.
+description: Правила проекта PL-Opt (Yol, Ritm, Proqnoz, Магазины): что нельзя трогать, как коммитить, где лежит код модулей и переводы.
 user-invocable: false
 ---
 
-# Правила проекта Planora
+# Правила проекта PL-Opt
 
 **Нельзя**
 - Менять ИИ-оптимизацию (`src/services/aiLogisticsOptimizer.ts` и серверную часть ИИ), пока пользователь прямо не попросит.

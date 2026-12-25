@@ -47,7 +47,7 @@ export const tr: RotaDict = {
     undo: 'Geri al (Ctrl+Z)',
     redo: 'Yinele (Ctrl+Y)',
     skin: 'Görünüm',
-    skinPlopt: 'Planora',
+    skinPlopt: 'PL-Opt',
     skinLogisticPro: 'LogistikPro',
     stores: '{n} mağaza',
     importedAt: 'yüklendi {date}',

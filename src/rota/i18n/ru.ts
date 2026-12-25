@@ -46,7 +46,7 @@ export const ru = {
     undo: 'Отменить (Ctrl+Z)',
     redo: 'Повторить (Ctrl+Y)',
     skin: 'Стиль',
-    skinPlopt: 'Planora',
+    skinPlopt: 'PL-Opt',
     skinLogisticPro: 'ЛогистикПро',
     stores: '{n} магазинов',
     importedAt: 'загружено {date}',

@@ -47,7 +47,7 @@ export const en: RotaDict = {
     undo: 'Undo (Ctrl+Z)',
     redo: 'Redo (Ctrl+Y)',
     skin: 'Style',
-    skinPlopt: 'Planora',
+    skinPlopt: 'PL-Opt',
     skinLogisticPro: 'LogistikPro',
     stores: '{n} stores',
     importedAt: 'loaded {date}',
